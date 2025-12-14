@@ -13,12 +13,14 @@ router.get('/stats', verifyToken, async (req, res) => {
         const page = toSafeInt(req.query.page, { min: 0, max: 100000, fallback: 0 });
         const offset = page * pageSize;
         // Obtener vehículos actuales por tipo
+        // Relacionado con: public/admin/dashboard.html para mostrar estadísticas
         const [currentVehiclesByType] = await pool.query(
-            `SELECT v.tipo, COUNT(*) as count
+            `SELECT tv.nombre as tipo, tv.codigo as tipo_codigo, COUNT(*) as count
              FROM movimientos m
              JOIN vehiculos v ON v.id_vehiculo = m.id_vehiculo
+             JOIN tipos_vehiculos tv ON v.id_tipo = tv.id_tipo
              WHERE m.id_empresa = ? AND m.fecha_salida IS NULL
-             GROUP BY v.tipo`
+             GROUP BY tv.id_tipo, tv.nombre, tv.codigo`
             , [req.user.id_empresa]
         );
 
@@ -39,15 +41,18 @@ router.get('/stats', verifyToken, async (req, res) => {
         );
 
         // Obtener actividad reciente
+        // Relacionado con: public/admin/dashboard.html para mostrar actividad reciente
         const [recentActivity] = await pool.query(
             `SELECT 
                 m.id_movimiento as id,
                 v.placa,
-                v.tipo,
+                tv.nombre as tipo,
+                tv.codigo as tipo_codigo,
                 m.fecha_entrada as entrada,
                 CASE WHEN m.fecha_salida IS NULL THEN 'activo' ELSE 'finalizado' END as estado
              FROM movimientos m
              JOIN vehiculos v ON m.id_vehiculo = v.id_vehiculo
+             JOIN tipos_vehiculos tv ON v.id_tipo = tv.id_tipo
              WHERE m.id_empresa = ?
              ORDER BY CASE WHEN m.fecha_salida IS NULL THEN 0 ELSE 1 END, m.fecha_entrada DESC
              LIMIT ? OFFSET ?`,

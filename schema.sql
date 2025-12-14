@@ -52,6 +52,19 @@ CREATE TABLE login_attempts (
     INDEX idx_fecha_intento (fecha_intento)
 ) ENGINE=InnoDB;
 
+-- Tabla de Tipos de Vehículos (dinámica por empresa)
+CREATE TABLE tipos_vehiculos (
+    id_tipo INT AUTO_INCREMENT PRIMARY KEY,
+    id_empresa INT NOT NULL,
+    nombre VARCHAR(50) NOT NULL,
+    codigo VARCHAR(20) NOT NULL,
+    activo BOOLEAN DEFAULT TRUE,
+    fecha_creacion DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (id_empresa) REFERENCES empresas(id_empresa),
+    CONSTRAINT uq_tipo_empresa UNIQUE (codigo, id_empresa),
+    INDEX idx_empresa_tipo (id_empresa, activo)
+) ENGINE=InnoDB;
+
 -- Tabla de Configuración por Empresa
 CREATE TABLE configuracion_empresa (
     id_configuracion INT AUTO_INCREMENT PRIMARY KEY,
@@ -68,17 +81,28 @@ CREATE TABLE configuracion_empresa (
     FOREIGN KEY (id_empresa) REFERENCES empresas(id_empresa)
 ) ENGINE=InnoDB;
 
+-- Tabla de Capacidades por Tipo de Vehículo (reemplaza campos hardcodeados)
+CREATE TABLE capacidades_tipo (
+    id_capacidad INT AUTO_INCREMENT PRIMARY KEY,
+    id_empresa INT NOT NULL,
+    id_tipo INT NOT NULL,
+    capacidad_total INT NOT NULL DEFAULT 0,
+    FOREIGN KEY (id_empresa) REFERENCES empresas(id_empresa),
+    FOREIGN KEY (id_tipo) REFERENCES tipos_vehiculos(id_tipo),
+    CONSTRAINT uq_capacidad_tipo UNIQUE (id_empresa, id_tipo)
+) ENGINE=InnoDB;
+
 -- Tabla de Vehículos
 CREATE TABLE vehiculos (
     id_vehiculo INT AUTO_INCREMENT PRIMARY KEY,
     id_empresa INT NOT NULL,
     placa VARCHAR(10) NOT NULL,
-    tipo ENUM('carro', 'moto', 'bici') NOT NULL,
+    id_tipo INT NOT NULL,
     color VARCHAR(30) NOT NULL,
     modelo VARCHAR(50),
     fecha_registro DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (id_empresa) REFERENCES empresas(id_empresa),
-    CONSTRAINT chk_tipo_vehiculo CHECK (tipo IN ('carro', 'moto', 'bici')),
+    FOREIGN KEY (id_tipo) REFERENCES tipos_vehiculos(id_tipo),
     CONSTRAINT uq_placa_empresa UNIQUE (placa, id_empresa)
 ) ENGINE=InnoDB;
 
@@ -86,7 +110,7 @@ CREATE TABLE vehiculos (
 CREATE TABLE tarifas (
     id_tarifa INT AUTO_INCREMENT PRIMARY KEY,
     id_empresa INT NOT NULL,
-    tipo_vehiculo ENUM('carro', 'moto', 'bici') NOT NULL,
+    id_tipo INT NOT NULL,
     valor_hora DECIMAL(10,2) NOT NULL,
     valor_minuto DECIMAL(10,2) NOT NULL,
     valor_dia_completo DECIMAL(10,2) NOT NULL,
@@ -100,7 +124,7 @@ CREATE TABLE tarifas (
     redondeo_horas ENUM('arriba','exacto') NOT NULL DEFAULT 'arriba',
     redondeo_dias ENUM('arriba','exacto') NOT NULL DEFAULT 'arriba',
     FOREIGN KEY (id_empresa) REFERENCES empresas(id_empresa),
-    CONSTRAINT chk_tipo_vehiculo_tarifa CHECK (tipo_vehiculo IN ('carro', 'moto', 'bici')),
+    FOREIGN KEY (id_tipo) REFERENCES tipos_vehiculos(id_tipo),
     CONSTRAINT chk_valores_no_negativos CHECK (
         valor_hora >= 0 AND 
         valor_minuto >= 0 AND 
@@ -156,12 +180,14 @@ SELECT
     m.id_movimiento,
     m.id_empresa,
     v.placa,
-    v.tipo,
+    tv.nombre as tipo,
+    tv.codigo as tipo_codigo,
     m.fecha_entrada,
     TIMEDIFF(CURRENT_TIMESTAMP, m.fecha_entrada) as tiempo_transcurrido,
     u.nombre as registrado_por
 FROM movimientos m
 JOIN vehiculos v ON m.id_vehiculo = v.id_vehiculo
+JOIN tipos_vehiculos tv ON v.id_tipo = tv.id_tipo
 JOIN usuarios u ON m.id_usuario_entrada = u.id_usuario
 WHERE m.fecha_salida IS NULL;
 
@@ -258,13 +284,25 @@ VALUES ('Parqueadero Central', '900123456-7', 'Calle Principal #123', '300123456
 INSERT INTO configuracion_empresa (id_empresa, capacidad_total_carros, capacidad_total_motos, capacidad_total_bicicletas)
 VALUES (1, 100, 50, 30);
 
+-- Insertar tipos de vehículos por defecto para la empresa 1
+INSERT INTO tipos_vehiculos (id_empresa, nombre, codigo, activo) VALUES
+(1, 'Carro', 'carro', TRUE),
+(1, 'Moto', 'moto', TRUE),
+(1, 'Bicicleta', 'bici', TRUE);
+
+-- Insertar capacidades por tipo de vehículo
+INSERT INTO capacidades_tipo (id_empresa, id_tipo, capacidad_total) VALUES
+(1, 1, 100),  -- Carros
+(1, 2, 50),   -- Motos
+(1, 3, 30);   -- Bicicletas
+
 -- Insertar usuario administrador por defecto
 INSERT INTO usuarios (id_empresa, nombre, usuario_login, contraseña, rol)
 VALUES (1, 'Administrador', 'admin', '$2a$10$8GB5OFGTizEbMiuu1TSDWeAls/TRzA0l8EjWyahpk6Y6wXDYmTai6', 'admin');
  
--- Tarifas de ejemplo por empresa 1
-INSERT INTO tarifas (id_empresa, tipo_vehiculo, valor_hora, valor_minuto, valor_dia_completo, activa)
+-- Tarifas de ejemplo por empresa 1 (usando id_tipo en lugar de tipo_vehiculo)
+INSERT INTO tarifas (id_empresa, id_tipo, valor_hora, valor_minuto, valor_dia_completo, activa)
 VALUES
-(1, 'carro', 6000.00, 120.00, 30000.00, TRUE),
-(1, 'moto', 3000.00, 60.00, 15000.00, TRUE),
-(1, 'bici', 1500.00, 30.00, 8000.00, TRUE);
+(1, 1, 6000.00, 120.00, 30000.00, TRUE),  -- Carro
+(1, 2, 3000.00, 60.00, 15000.00, TRUE),   -- Moto
+(1, 3, 1500.00, 30.00, 8000.00, TRUE);    -- Bicicleta

@@ -27,12 +27,13 @@ router.get('/me', verifyToken, async (req, res) => {
     }
 });
 
-// Obtener configuración de empresa (capacidades, horarios, IVA, moneda, tz)
+// Obtener configuración de empresa (horarios, IVA, moneda, tz)
 // Relacionado con: public/admin/configuracion.html y public/js/configuracion.js
+// Nota: Las capacidades ya no se devuelven aquí, se gestionan desde tipos-vehiculos
 router.get('/config', verifyToken, async (req, res) => {
     try {
         const [rows] = await pool.query(
-            `SELECT id_configuracion, id_empresa, capacidad_total_carros, capacidad_total_motos, capacidad_total_bicicletas,
+            `SELECT id_configuracion, id_empresa, 
                     horario_apertura, horario_cierre, iva_porcentaje, moneda, zona_horaria, operacion_24h
              FROM configuracion_empresa
              WHERE id_empresa = ?`,
@@ -78,12 +79,11 @@ router.put('/', verifyToken, requireAdmin, async (req, res) => {
 });
 
 // Actualizar configuración de la empresa (solo admin)
+// Relacionado con: public/admin/configuracion.html y public/js/configuracion.js
+// Nota: Las capacidades ya no se procesan aquí, se gestionan desde tipos-vehiculos
 router.put('/config', verifyToken, requireAdmin, async (req, res) => {
     try {
         const {
-            capacidad_total_carros,
-            capacidad_total_motos,
-            capacidad_total_bicicletas,
             horario_apertura,
             horario_cierre,
             iva_porcentaje,
@@ -93,9 +93,7 @@ router.put('/config', verifyToken, requireAdmin, async (req, res) => {
         } = req.body;
         const fields = [];
         const values = [];
-        if (capacidad_total_carros != null) { fields.push('capacidad_total_carros = ?'); values.push(Number(capacidad_total_carros)); }
-        if (capacidad_total_motos != null) { fields.push('capacidad_total_motos = ?'); values.push(Number(capacidad_total_motos)); }
-        if (capacidad_total_bicicletas != null) { fields.push('capacidad_total_bicicletas = ?'); values.push(Number(capacidad_total_bicicletas)); }
+        // Las capacidades ya no se procesan, se gestionan desde el panel de Tipos de Vehículos
         if (horario_apertura != null) { fields.push('horario_apertura = ?'); values.push(horario_apertura); }
         if (horario_cierre != null) { fields.push('horario_cierre = ?'); values.push(horario_cierre); }
         if (iva_porcentaje != null) { fields.push('iva_porcentaje = ?'); values.push(Number(iva_porcentaje)); }

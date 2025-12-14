@@ -23,6 +23,7 @@ app.use('/api/vehiculos', require('./routes/vehiculos'));
 app.use('/api/movimientos', require('./routes/movimientos'));
 app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/empresa', require('./routes/empresa'));
+app.use('/api/tipos-vehiculos', require('./routes/tipos-vehiculos'));
 app.use('/api/tarifas', require('./routes/tarifas'));
 app.use('/api/pagos', require('./routes/pagos'));
 app.use('/api/usuarios', require('./routes/usuarios'));
@@ -80,6 +81,13 @@ app.get('/admin/configuracion', (req, res) => {
 });
 app.get('/admin/configuracion.html', (req, res) => {
     res.sendFile(path.join(publicDir, 'admin/configuracion.html'));
+});
+
+app.get('/admin/tipos-vehiculos', (req, res) => {
+    res.sendFile(path.join(publicDir, 'admin/tipos-vehiculos.html'));
+});
+app.get('/admin/tipos-vehiculos.html', (req, res) => {
+    res.sendFile(path.join(publicDir, 'admin/tipos-vehiculos.html'));
 });
 
 // Manejo de rutas no encontradas

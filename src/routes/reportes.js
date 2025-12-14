@@ -37,10 +37,13 @@ router.get('/kpis', async (req, res) => {
     );
     const activos = Number(activosRows[0]?.activos || 0);
 
-    // Ocupación aproximada: requiere configuracion_empresa
+    // Ocupación aproximada: ahora se calcula desde capacidades_tipo
+    // Relacionado con: schema.sql tabla capacidades_tipo para capacidades dinámicas
     const [capRows] = await pool.query(
-      `SELECT capacidad_total_carros + capacidad_total_motos + capacidad_total_bicicletas AS capacidad
-       FROM configuracion_empresa WHERE id_empresa = ?`,
+      `SELECT COALESCE(SUM(ct.capacidad_total), 0) AS capacidad
+       FROM capacidades_tipo ct
+       JOIN tipos_vehiculos tv ON ct.id_tipo = tv.id_tipo
+       WHERE ct.id_empresa = ? AND tv.activo = TRUE`,
       [idEmpresa]
     );
     const capacidad = Number(capRows[0]?.capacidad || 0);
@@ -169,15 +172,17 @@ router.get('/movimientos', sanitizeReportFilters, async (req, res) => {
       where.push('DATE(m.fecha_salida) BETWEEN ? AND ?');
       params.push(dDesde, dHasta);
     }
-    if (tipo) { where.push('v.tipo = ?'); params.push(tipo); }
+    // Filtro por tipo: ahora usa código del tipo desde tipos_vehiculos
+    if (tipo) { where.push('tv.codigo = ?'); params.push(tipo); }
     if (placaLike) { where.push('v.placa LIKE ? ESCAPE "\\"'); params.push(placaLike); }
 
     const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
 
     const [rows] = await pool.query(
-      `SELECT m.id_movimiento, v.placa, v.tipo, m.fecha_entrada, m.fecha_salida, m.total_a_pagar, m.estado
+      `SELECT m.id_movimiento, v.placa, tv.nombre as tipo, tv.codigo as tipo_codigo, m.fecha_entrada, m.fecha_salida, m.total_a_pagar, m.estado
        FROM movimientos m
        JOIN vehiculos v ON v.id_vehiculo = m.id_vehiculo
+       JOIN tipos_vehiculos tv ON v.id_tipo = tv.id_tipo
        ${whereSql}
        ORDER BY COALESCE(m.fecha_salida, m.fecha_entrada) DESC
        LIMIT ? OFFSET ?`,
@@ -188,6 +193,7 @@ router.get('/movimientos', sanitizeReportFilters, async (req, res) => {
       `SELECT COUNT(*) as total
        FROM movimientos m
        JOIN vehiculos v ON v.id_vehiculo = m.id_vehiculo
+       JOIN tipos_vehiculos tv ON v.id_tipo = tv.id_tipo
        ${whereSql}`,
       params
     );
@@ -218,14 +224,16 @@ router.get('/movimientos-ajustados', sanitizeReportFilters, async (req, res) => 
       where.push('DATE(m.fecha_salida) BETWEEN ? AND ?');
       params.push(dDesde, dHasta);
     }
-    if (tipo) { where.push('v.tipo = ?'); params.push(tipo); }
+    // Filtro por tipo: ahora usa código del tipo desde tipos_vehiculos
+    if (tipo) { where.push('tv.codigo = ?'); params.push(tipo); }
     if (placaLike) { where.push('v.placa LIKE ? ESCAPE "\\"'); params.push(placaLike); }
     const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
 
     const [rows] = await pool.query(
-      `SELECT m.id_movimiento, v.placa, v.tipo, m.fecha_entrada, m.fecha_salida, m.estado, m.total_a_pagar
+      `SELECT m.id_movimiento, v.placa, tv.nombre as tipo, tv.codigo as tipo_codigo, m.fecha_entrada, m.fecha_salida, m.estado, m.total_a_pagar
        FROM movimientos m
        JOIN vehiculos v ON v.id_vehiculo = m.id_vehiculo
+       JOIN tipos_vehiculos tv ON v.id_tipo = tv.id_tipo
        ${whereSql}
        ORDER BY COALESCE(m.fecha_salida, m.fecha_entrada) DESC
        LIMIT ?`,
@@ -281,6 +289,7 @@ router.get('/movimientos-ajustados', sanitizeReportFilters, async (req, res) => 
 });
 
 // GET /api/reportes/top-placas
+// Relacionado con: public/js/reportes.js función cargarTopPlacas() para mostrar top de placas
 router.get('/top-placas', async (req, res) => {
   try {
     const idEmpresa = req.user.id_empresa;
@@ -288,12 +297,19 @@ router.get('/top-placas', async (req, res) => {
     const dDesde = (desde || new Date().toISOString().slice(0,10));
     const dHasta = (hasta || new Date().toISOString().slice(0,10));
     const lim = Math.min(50, Number(limit || 10));
+    // Agrupar solo por placa (no por tipo) para obtener el total de visitas y gastos por placa
+    // Usar DATE() para comparar solo fechas sin horas
     const [rows] = await pool.query(
-      `SELECT v.placa, v.tipo, COUNT(*) as visitas, COALESCE(SUM(m.total_a_pagar),0) as total
+      `SELECT v.placa, 
+              MAX(tv.nombre) as tipo, 
+              MAX(tv.codigo) as tipo_codigo, 
+              COUNT(*) as visitas, 
+              COALESCE(SUM(m.total_a_pagar),0) as total
        FROM movimientos m
        JOIN vehiculos v ON v.id_vehiculo = m.id_vehiculo
-       WHERE m.id_empresa = ? AND m.estado='finalizado' AND m.fecha_salida BETWEEN ? AND ?
-       GROUP BY v.placa, v.tipo
+       JOIN tipos_vehiculos tv ON v.id_tipo = tv.id_tipo
+       WHERE m.id_empresa = ? AND m.estado='finalizado' AND DATE(m.fecha_salida) BETWEEN ? AND ?
+       GROUP BY v.placa
        ORDER BY visitas DESC, total DESC
        LIMIT ?`,
       [idEmpresa, dDesde, dHasta, lim]
@@ -406,15 +422,26 @@ router.get('/export/xlsx', async (req, res) => {
       where.push('DATE(m.fecha_salida) BETWEEN ? AND ?');
       params.push(dDesde, dHasta);
     }
-    if (tipo && ['carro','moto','bici'].includes(tipo)) { where.push('v.tipo = ?'); params.push(tipo); }
+    // Filtro por tipo: ahora usa código del tipo desde tipos_vehiculos
+    if (tipo) { 
+      // Puede ser código (carro, moto, bici) o id_tipo
+      if (typeof tipo === 'string' && /^[a-z_]+$/.test(tipo)) {
+        where.push('tv.codigo = ?'); 
+        params.push(tipo);
+      } else if (Number.isInteger(Number(tipo))) {
+        where.push('tv.id_tipo = ?'); 
+        params.push(Number(tipo));
+      }
+    }
     if (estado && ['activo','finalizado'].includes(estado)) { /* ya aplicado arriba */ }
     if (placa) { where.push('v.placa LIKE ?'); params.push(`%${String(placa).toUpperCase()}%`); }
     const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
 
     const [rows] = await pool.query(
-      `SELECT m.id_movimiento, v.placa, v.tipo, m.fecha_entrada, m.fecha_salida, m.estado, m.total_a_pagar
+      `SELECT m.id_movimiento, v.placa, tv.nombre as tipo, tv.codigo as tipo_codigo, m.fecha_entrada, m.fecha_salida, m.estado, m.total_a_pagar
        FROM movimientos m
        JOIN vehiculos v ON v.id_vehiculo = m.id_vehiculo
+       JOIN tipos_vehiculos tv ON v.id_tipo = tv.id_tipo
        ${whereSql}
        ORDER BY COALESCE(m.fecha_salida, m.fecha_entrada) DESC
        LIMIT 5000`,

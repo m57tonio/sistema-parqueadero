@@ -30,10 +30,13 @@ async function verificarPropiedadVehiculo(req, res, next) {
 }
 
 // Obtener todos los vehículos de la empresa
+// Relacionado con: public/admin/vehiculos.html, public/js/vehiculos.js
 router.get('/', verifyToken, async (req, res) => {
     try {
         const [vehiculos] = await pool.query(
             `SELECT v.*, 
+                    tv.nombre as tipo,
+                    tv.codigo as tipo_codigo,
                     CASE 
                         WHEN EXISTS (
                             SELECT 1 
@@ -44,6 +47,7 @@ router.get('/', verifyToken, async (req, res) => {
                         ELSE 'inactivo'
                     END as estado
              FROM vehiculos v
+             JOIN tipos_vehiculos tv ON v.id_tipo = tv.id_tipo
              WHERE v.id_empresa = ?
              ORDER BY v.fecha_registro DESC`,
             [req.user.id_empresa]
@@ -60,10 +64,14 @@ router.get('/', verifyToken, async (req, res) => {
 });
 
 // Obtener un vehículo específico
+// Relacionado con: public/admin/vehiculos.html, public/js/vehiculos.js
 router.get('/:id', verifyToken, sanitizeIdParam('id'), verificarPropiedadVehiculo, async (req, res) => {
     try {
         const [vehiculos] = await pool.query(
-            'SELECT * FROM vehiculos WHERE id_vehiculo = ? AND id_empresa = ?',
+            `SELECT v.*, tv.nombre as tipo, tv.codigo as tipo_codigo, tv.id_tipo
+             FROM vehiculos v
+             JOIN tipos_vehiculos tv ON v.id_tipo = tv.id_tipo
+             WHERE v.id_vehiculo = ? AND v.id_empresa = ?`,
             [req.params.id, req.user.id_empresa]
         );
 
@@ -78,6 +86,7 @@ router.get('/:id', verifyToken, sanitizeIdParam('id'), verificarPropiedadVehicul
 });
 
 // Historial de movimientos de un vehículo
+// Relacionado con: public/admin/vehiculos.html, public/js/vehiculos.js
 router.get('/:id/historial', verifyToken, sanitizeIdParam('id'), verificarPropiedadVehiculo, async (req, res) => {
     try {
         const [rows] = await pool.query(
@@ -87,14 +96,15 @@ router.get('/:id/historial', verifyToken, sanitizeIdParam('id'), verificarPropie
                 m.fecha_salida,
                 m.total_a_pagar,
                 m.estado,
-                t.tipo_vehiculo,
+                tv.nombre as tipo_vehiculo,
                 COALESCE(SUM(p.monto), 0) AS total_pagado,
                 COUNT(p.id_pago) AS pagos
              FROM movimientos m
              JOIN tarifas t ON t.id_tarifa = m.id_tarifa
+             JOIN tipos_vehiculos tv ON t.id_tipo = tv.id_tipo
              LEFT JOIN pagos p ON p.id_movimiento = m.id_movimiento
              WHERE m.id_vehiculo = ?
-             GROUP BY m.id_movimiento, m.fecha_entrada, m.fecha_salida, m.total_a_pagar, m.estado, t.tipo_vehiculo
+             GROUP BY m.id_movimiento, m.fecha_entrada, m.fecha_salida, m.total_a_pagar, m.estado, tv.nombre
              ORDER BY m.fecha_entrada DESC`,
             [req.params.id]
         );
@@ -106,9 +116,30 @@ router.get('/:id/historial', verifyToken, sanitizeIdParam('id'), verificarPropie
 });
 
 // Crear nuevo vehículo
+// Relacionado con: public/admin/vehiculos.html, public/js/vehiculos.js
 router.post('/', verifyToken, async (req, res) => {
     try {
-        const { placa, tipo, color, modelo } = req.body;
+        const { placa, id_tipo, color, modelo } = req.body;
+
+        if (!id_tipo) {
+            return res.status(400).json({
+                success: false,
+                message: 'El tipo de vehículo es obligatorio'
+            });
+        }
+
+        // Verificar si el tipo pertenece a la empresa
+        const [tipo] = await pool.query(
+            'SELECT id_tipo FROM tipos_vehiculos WHERE id_tipo = ? AND id_empresa = ? AND activo = TRUE',
+            [id_tipo, req.user.id_empresa]
+        );
+
+        if (tipo.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: 'Tipo de vehículo no válido o inactivo'
+            });
+        }
 
         // Verificar si la placa ya existe en la empresa
         const [existente] = await pool.query(
@@ -125,9 +156,9 @@ router.post('/', verifyToken, async (req, res) => {
 
         // Insertar nuevo vehículo
         const [result] = await pool.query(
-            `INSERT INTO vehiculos (id_empresa, placa, tipo, color, modelo)
+            `INSERT INTO vehiculos (id_empresa, placa, id_tipo, color, modelo)
              VALUES (?, ?, ?, ?, ?)`,
-            [req.user.id_empresa, placa, tipo, color, modelo]
+            [req.user.id_empresa, placa, id_tipo, color, modelo]
         );
 
         res.status(201).json({
@@ -145,9 +176,30 @@ router.post('/', verifyToken, async (req, res) => {
 });
 
 // Actualizar vehículo
+// Relacionado con: public/admin/vehiculos.html, public/js/vehiculos.js
 router.put('/:id', verifyToken, sanitizeIdParam('id'), verificarPropiedadVehiculo, async (req, res) => {
     try {
-        const { placa, tipo, color, modelo } = req.body;
+        const { placa, id_tipo, color, modelo } = req.body;
+
+        if (!id_tipo) {
+            return res.status(400).json({
+                success: false,
+                message: 'El tipo de vehículo es obligatorio'
+            });
+        }
+
+        // Verificar si el tipo pertenece a la empresa
+        const [tipo] = await pool.query(
+            'SELECT id_tipo FROM tipos_vehiculos WHERE id_tipo = ? AND id_empresa = ? AND activo = TRUE',
+            [id_tipo, req.user.id_empresa]
+        );
+
+        if (tipo.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: 'Tipo de vehículo no válido o inactivo'
+            });
+        }
 
         // Verificar si la nueva placa ya existe (excluyendo el vehículo actual)
         const [existente] = await pool.query(
@@ -165,9 +217,9 @@ router.put('/:id', verifyToken, sanitizeIdParam('id'), verificarPropiedadVehicul
         // Actualizar vehículo
         await pool.query(
             `UPDATE vehiculos 
-             SET placa = ?, tipo = ?, color = ?, modelo = ?
+             SET placa = ?, id_tipo = ?, color = ?, modelo = ?
              WHERE id_vehiculo = ? AND id_empresa = ?`,
-            [placa, tipo, color, modelo, req.params.id, req.user.id_empresa]
+            [placa, id_tipo, color, modelo, req.params.id, req.user.id_empresa]
         );
 
         res.json({

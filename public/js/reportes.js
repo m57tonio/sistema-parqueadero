@@ -36,7 +36,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnXlsx) btnXlsx.addEventListener('click', exportarExcelBackend);
     document.getElementById('fMetodo').addEventListener('change', cargarChartIngresos);
 
-    cargarTodo();
+    // Cargar tipos de vehículos dinámicamente
+    // Relacionado con: src/routes/tipos-vehiculos.js para tipos dinámicos
+    cargarTiposVehiculos().then(() => cargarTodo());
 
     // --- Insertar sección de Cierres de turno ---
     initTurnosView();
@@ -71,6 +73,38 @@ function paramsBase(){
     const desde = document.getElementById('fDesde').value;
     const hasta = document.getElementById('fHasta').value;
     return { desde, hasta };
+}
+
+// Cargar tipos de vehículos dinámicamente para el filtro
+// Relacionado con: src/routes/tipos-vehiculos.js para tipos dinámicos
+async function cargarTiposVehiculos() {
+    try {
+        const token = localStorage.getItem('token');
+        const res = await fetch('/api/tipos-vehiculos/activos', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const j = await res.json();
+        if (!res.ok) throw new Error(j.message || 'Error cargando tipos');
+        
+        const select = document.getElementById('fTipo');
+        if (!select) return;
+        
+        // Limpiar opciones existentes excepto "Todos los tipos"
+        select.innerHTML = '<option value="">Todos los tipos</option>';
+        
+        // Agregar tipos activos
+        if (j.success && j.data) {
+            j.data.forEach(tipo => {
+                const option = document.createElement('option');
+                option.value = tipo.codigo; // Usar código para el filtro
+                option.textContent = tipo.nombre;
+                select.appendChild(option);
+            });
+        }
+    } catch (e) {
+        console.error('Error cargando tipos de vehículos:', e);
+        // Mantener opciones por defecto en caso de error
+    }
 }
 
 async function cargarTodo(){

@@ -1,5 +1,3 @@
-const allowedVehiculoTipos = new Set(['carro', 'moto', 'bici']);
-
 // Valida y normaliza enteros seguros (por ejemplo, page, pageSize, limit, offsets)
 function toSafeInt(value, { min = 0, max = 100000, fallback = 0 } = {}) {
   const n = Number(value);
@@ -19,11 +17,16 @@ function toSafeLike(value, { uppercase = true } = {}) {
   return `%${escaped}%`;
 }
 
-// Valida tipo de vehículo contra lista blanca
+// Valida tipo de vehículo (ahora acepta códigos de tipos dinámicos)
+// Relacionado con: src/routes/tipos-vehiculos.js para tipos dinámicos
+// Nota: Ya no validamos contra lista hardcodeada, aceptamos cualquier código válido
 function toSafeTipoVehiculo(value) {
   if (typeof value !== 'string') return null;
-  const v = value.toLowerCase();
-  return allowedVehiculoTipos.has(v) ? v : null;
+  // Normalizar: minúsculas, sin espacios, solo letras, números y guiones bajos
+  const v = value.toLowerCase().trim().replace(/\s+/g, '_');
+  // Validar formato: solo letras, números y guiones bajos, máximo 20 caracteres
+  if (!/^[a-z0-9_]{1,20}$/.test(v)) return null;
+  return v;
 }
 
 // Middleware generador para filtros comunes de reportes

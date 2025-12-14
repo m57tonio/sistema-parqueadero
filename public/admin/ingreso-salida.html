@@ -79,16 +79,9 @@
                                 </div>
                                 <div class="col-12 col-md-6 col-lg-5">
                                     <label class="form-label">Tipo</label>
-                                    <!-- Reemplazo del combo por selector de un clic con radios + botones Bootstrap -->
-                                    <div class="veh-tipo-toggle d-flex">
-                                        <input type="radio" class="btn-check" name="ingTipo" id="tipoCarro" autocomplete="off" value="carro">
-                                        <label class="btn btn-outline-primary" for="tipoCarro" title="Carro"><i class="fas fa-car-side"></i><span class="d-none d-md-inline">Carro</span></label>
-
-                                        <input type="radio" class="btn-check" name="ingTipo" id="tipoMoto" autocomplete="off" value="moto">
-                                        <label class="btn btn-outline-primary" for="tipoMoto" title="Moto"><i class="fas fa-motorcycle"></i><span class="d-none d-md-inline">Moto</span></label>
-
-                                        <input type="radio" class="btn-check" name="ingTipo" id="tipoBici" autocomplete="off" value="bici">
-                                        <label class="btn btn-outline-primary" for="tipoBici" title="Bicicleta"><i class="fas fa-bicycle"></i><span class="d-none d-md-inline">Bici</span></label>
+                                    <!-- Selector dinámico de tipos de vehículos. Relacionado con: src/routes/tipos-vehiculos.js GET /api/tipos-vehiculos/activos -->
+                                    <div class="veh-tipo-toggle d-flex" id="tiposContainer">
+                                        <!-- Los tipos se cargarán dinámicamente desde la API -->
                                     </div>
                                 </div>
                                 <div class="col-12 col-md-3 col-lg-2 d-flex align-items-end mt-2 mt-md-0">
@@ -247,13 +240,55 @@
             return s.length>=5 ? s.substring(0,5) : s;
         }
 
+        // Cargar tipos de vehículos dinámicamente
+        // Relacionado con: src/routes/tipos-vehiculos.js GET /api/tipos-vehiculos/activos
+        async function cargarTiposVehiculos() {
+            try {
+                const res = await fetch('/api/tipos-vehiculos/activos', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const j = await res.json();
+                if (res.ok && j.success) {
+                    const container = document.getElementById('tiposContainer');
+                    container.innerHTML = '';
+                    j.data.forEach((tipo, index) => {
+                        const radioId = `tipo_${tipo.id_tipo}`;
+                        const icono = tipo.codigo === 'carro' ? 'fa-car-side' : 
+                                     tipo.codigo === 'moto' ? 'fa-motorcycle' : 
+                                     tipo.codigo === 'bici' ? 'fa-bicycle' : 'fa-car';
+                        const radio = document.createElement('input');
+                        radio.type = 'radio';
+                        radio.className = 'btn-check';
+                        radio.name = 'ingTipo';
+                        radio.id = radioId;
+                        radio.autocomplete = 'off';
+                        radio.value = tipo.id_tipo;
+                        const label = document.createElement('label');
+                        label.className = 'btn btn-outline-primary';
+                        label.htmlFor = radioId;
+                        label.title = tipo.nombre;
+                        label.innerHTML = `<i class="fas ${icono}"></i><span class="d-none d-md-inline">${tipo.nombre}</span>`;
+                        container.appendChild(radio);
+                        container.appendChild(label);
+                    });
+                }
+            } catch (e) {
+                console.error('Error cargando tipos:', e);
+            }
+        }
+        cargarTiposVehiculos();
+
         // Ingreso
         document.getElementById('formIngreso').addEventListener('submit', async (e)=>{
             e.preventDefault();
             await ensureEmpresaConfig();
             const placa = document.getElementById('ingPlaca').value.trim().toUpperCase();
-            const tipo = (document.querySelector('input[name="ingTipo"]:checked')||{}).value || '';
-            const res = await fetch('/api/movimientos/ingreso',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${token}`},body:JSON.stringify({placa,tipo})});
+            const id_tipo = (document.querySelector('input[name="ingTipo"]:checked')||{}).value || '';
+            if (!id_tipo) {
+                alert('Por favor seleccione un tipo de vehículo');
+                return;
+            }
+            const res = await fetch('/api/movimientos/ingreso',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${token}`},body:JSON.stringify({placa,id_tipo})});
             const data = await res.json();
             if(!res.ok){alert(data.message||'Error');return;}
             const b = data.data;
@@ -264,21 +299,31 @@
         });
 
         // Salida
+        // Relacionado con: src/routes/movimientos.js POST /api/movimientos/calcular-salida y POST /api/movimientos/confirmar-salida
         document.getElementById('formSalida').addEventListener('submit', async (e)=>{
             e.preventDefault();
             await ensureEmpresaConfig();
             const placa = document.getElementById('salPlaca').value.trim().toUpperCase();
             const metodoPref = document.getElementById('salMetodo').value;
-            const res = await fetch('/api/movimientos/salida',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${token}`},body:JSON.stringify({placa})});
+            
+            // Primero calcular el total SIN finalizar el movimiento
+            const res = await fetch('/api/movimientos/calcular-salida',{
+                method:'POST',
+                headers:{'Content-Type':'application/json','Authorization':`Bearer ${token}`},
+                body:JSON.stringify({placa})
+            });
             const data = await res.json();
             if(!res.ok){alert(data.message||'Error');return;}
             const f = data.data;
+            
+            // Guardar temporalmente (aún no está finalizado)
             ultimaSalida = f;
             document.getElementById('compSalidaBody').innerHTML = renderComprobante('SALIDA', null, f, empresaInfo);
             document.getElementById('compSalida').classList.remove('d-none');
             document.getElementById('formSalida').reset();
 
             // Abrir modal de pago avanzado con método por defecto
+            // El movimiento se finalizará SOLO cuando se confirme el pago
             abrirModalPago(f, metodoPref);
         });
 
@@ -390,7 +435,7 @@
                     .wrap{ padding:4mm }
                     hr{ border:none; border-top:1px dashed #999; margin:6px 0 }
                     img{ display:block; margin:0 auto 6px; max-width:100% }
-                    .qr{ display:flex; justify-content:center; margin-top:6px }
+                    .qr{ display:none; justify-content:center; margin-top:6px }
                     .barcode{ display:flex; justify-content:center; margin-top:6px }
                 </style>
             </head><body><div class="wrap">${html}<div class="qr"><div id="qrcode"></div></div></div>
@@ -402,14 +447,22 @@
                     // Parse payload (JSON) sólo para código de barras (placa)
                     var raw = JSON.parse(decodeURIComponent('${payload}'));
                     var payload = (typeof raw === 'string') ? JSON.parse(raw) : raw;
-                    // QR siempre apunta al sitio de Ciscode
-                    new QRCode(document.getElementById('qrcode'), {text: ciscodeUrl, width:96, height:96});
-                    // Render barcode si existe elemento
+                    // Mostrar QR sólo si se habilita explícitamente en el payload (qr|enableQR = true)
+                    var enableQR = !!(payload && (payload.qr === true || payload.enableQR === true));
+                    if (enableQR) {
+                        try {
+                            var qrEl = document.getElementById('qrcode');
+                            if (qrEl) {
+                                new QRCode(qrEl, {text: ciscodeUrl, width:96, height:96});
+                                if (qrEl.parentElement) { qrEl.parentElement.style.display = 'flex'; }
+                            }
+                        } catch(_e) {}
+                    }
+                    // Render barcode si existe elemento (placa)
                     var svg = document.getElementById('barcodeSvg');
                     if (svg) { JsBarcode(svg, (payload && (payload.p || payload.placa)) || '', {format:'code128', displayValue:false, height:40}); }
                 }catch(e){
-                    // Fallback mínimo: QR con URL aunque falle el payload
-                    try { new QRCode(document.getElementById('qrcode'), {text: ciscodeUrl, width:96, height:96}); } catch(_e){}
+                    // Sin QR en fallback
                 }
                 setTimeout(function(){ window.print(); window.close(); }, 400);
             })();<\/script>
@@ -457,6 +510,27 @@
             addRow(metodoPorDefecto || 'efectivo', factura.total);
             calc();
             const modal = new bootstrap.Modal(modalEl);
+            
+            // Variable para rastrear si se confirmó el pago
+            let pagoConfirmado = false;
+
+            // Listener para cuando se cierra el modal sin confirmar (cancelar)
+            // Relacionado con: ocultar comprobante si no se confirmó el pago (el movimiento NO se finalizó)
+            modalEl.addEventListener('hidden.bs.modal', function onModalHidden() {
+                // Si no se confirmó el pago, simplemente ocultar el comprobante
+                // El movimiento NO fue finalizado, así que no hay nada que revertir
+                if (!pagoConfirmado) {
+                    // Ocultar el comprobante de salida
+                    document.getElementById('compSalida').classList.add('d-none');
+                    // Limpiar el contenido del comprobante
+                    document.getElementById('compSalidaBody').innerHTML = '';
+                    // Limpiar la variable para evitar reimpresiones accidentales
+                    ultimaSalida = null;
+                }
+                // Remover el listener para evitar conflictos en futuras aperturas
+                modalEl.removeEventListener('hidden.bs.modal', onModalHidden);
+            }, { once: true });
+            
             modal.show();
 
             btnConfirm.onclick = async ()=>{
@@ -471,20 +545,28 @@
                     return;
                 }
                 try{
-                    const res = await fetch('/api/pagos/bulk',{
+                    // Confirmar salida y registrar pagos en una sola transacción
+                    // Relacionado con: src/routes/movimientos.js POST /api/movimientos/confirmar-salida
+                    const res = await fetch('/api/movimientos/confirmar-salida',{
                         method:'POST',
                         headers:{'Content-Type':'application/json','Authorization':`Bearer ${token}`},
                         body: JSON.stringify({ id_movimiento: factura.movimientoId, pagos })
                     });
                     const j = await res.json();
-                    if(!res.ok) throw new Error(j.message||'Error registrando pagos');
-                    // Reimprimir ticket con detalle de pagos
-                    const facturaConPagos = Object.assign({}, factura, { pagosList: pagos });
+                    if(!res.ok) throw new Error(j.message||'Error confirmando salida y registrando pagos');
+                    
+                    // Marcar que el pago fue confirmado
+                    pagoConfirmado = true;
+                    
+                    // Actualizar factura con los datos finales (incluye pagosList)
+                    const facturaConPagos = j.data;
                     const htmlTicket = renderComprobante('SALIDA', null, facturaConPagos, empresaInfo);
-                    imprimirHTML(htmlTicket, 'Factura de Salida', 80, { t:'salida', e:empresaInfo?.nit, m:factura.movimientoId, p:factura.placa, fs:factura.fechaSalida, total: factura.total });
+                    imprimirHTML(htmlTicket, 'Factura de Salida', 80, { t:'salida', e:empresaInfo?.nit, m:facturaConPagos.movimientoId, p:facturaConPagos.placa, fs:facturaConPagos.fechaSalida, total: facturaConPagos.total });
                     // Persistir la información de pagos en la vista para futuras reimpresiones
                     ultimaSalida = facturaConPagos;
                     document.getElementById('compSalidaBody').innerHTML = htmlTicket;
+                    // Asegurar que el comprobante esté visible (por si estaba oculto)
+                    document.getElementById('compSalida').classList.remove('d-none');
                     modal.hide();
                 }catch(err){
                     alert('Error: '+err.message);

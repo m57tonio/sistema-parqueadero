@@ -64,15 +64,16 @@ async function cargarEmpresa(){
     }catch(err){ setAlert('alertEmpresa', 'danger', err.message); }
 }
 
+// Función para cargar configuración de empresa
+// Relacionado con: src/routes/empresa.js GET /api/empresa/config
+// Nota: Las capacidades ya no se cargan aquí, se gestionan desde Tipos de Vehículos
 async function cargarConfig(){
     try{
         const r = await fetch('/api/empresa/config',{ headers:{ 'Authorization':`Bearer ${localStorage.getItem('token')}` }});
         const j = await r.json();
         if(!r.ok) throw new Error(j.message||'Error cargando configuración');
         const c = j.data;
-        document.getElementById('c_carros').value = c.capacidad_total_carros ?? 0;
-        document.getElementById('c_motos').value = c.capacidad_total_motos ?? 0;
-        document.getElementById('c_bicis').value = c.capacidad_total_bicicletas ?? 0;
+        // Las capacidades ya no se cargan, se gestionan desde tipos-vehiculos.html
         document.getElementById('c_apertura').value = (c.horario_apertura||'').toString().substring(0,5);
         document.getElementById('c_cierre').value = (c.horario_cierre||'').toString().substring(0,5);
         document.getElementById('c_iva').value = c.iva_porcentaje ?? 0;
@@ -108,11 +109,12 @@ async function guardarEmpresa(){
     finally{ btn.disabled=false; btn.innerHTML = prev; }
 }
 
+// Función para guardar configuración de empresa
+// Relacionado con: src/routes/empresa.js PUT /api/empresa/config
+// Nota: Las capacidades ya no se envían aquí, se gestionan desde tipos-vehiculos.html
 async function guardarConfig(){
     const payload = {
-        capacidad_total_carros: Number(document.getElementById('c_carros').value||0),
-        capacidad_total_motos: Number(document.getElementById('c_motos').value||0),
-        capacidad_total_bicicletas: Number(document.getElementById('c_bicis').value||0),
+        // Las capacidades ya no se envían, se gestionan desde el panel de Tipos de Vehículos
         horario_apertura: document.getElementById('c_apertura').value,
         horario_cierre: document.getElementById('c_cierre').value,
         iva_porcentaje: Number(document.getElementById('c_iva').value||0),

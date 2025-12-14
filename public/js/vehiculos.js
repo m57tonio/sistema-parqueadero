@@ -53,6 +53,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Cargar datos iniciales
+    cargarTiposVehiculos();
     cargarVehiculos();
 
     // Event Listeners
@@ -74,6 +75,51 @@ document.addEventListener('DOMContentLoaded', function() {
         document.querySelector('.sidebar').classList.toggle('show');
     });
 });
+
+// Función para cargar tipos de vehículos dinámicamente
+// Relacionado con: src/routes/tipos-vehiculos.js GET /api/tipos-vehiculos/activos
+async function cargarTiposVehiculos() {
+    try {
+        const response = await fetch('/api/tipos-vehiculos/activos', {
+            headers: {
+                'Authorization': `Bearer ${localStorage.getItem('token')}`
+            }
+        });
+
+        if (!response.ok) {
+            throw new Error('Error al cargar los tipos de vehículos');
+        }
+
+        const result = await response.json();
+        if (result.success) {
+            const selectTipo = document.getElementById('tipo');
+            const selectFiltroTipo = document.getElementById('filtroTipo');
+            
+            // Limpiar opciones existentes (excepto la primera)
+            if (selectTipo) {
+                selectTipo.innerHTML = '<option value="">Seleccione un tipo</option>';
+                result.data.forEach(tipo => {
+                    const option = document.createElement('option');
+                    option.value = tipo.id_tipo;
+                    option.textContent = tipo.nombre;
+                    selectTipo.appendChild(option);
+                });
+            }
+            
+            if (selectFiltroTipo) {
+                selectFiltroTipo.innerHTML = '<option value="">Todos los tipos</option>';
+                result.data.forEach(tipo => {
+                    const option = document.createElement('option');
+                    option.value = tipo.id_tipo;
+                    option.textContent = tipo.nombre;
+                    selectFiltroTipo.appendChild(option);
+                });
+            }
+        }
+    } catch (error) {
+        console.error('Error al cargar tipos de vehículos:', error);
+    }
+}
 
 // Función para cargar vehículos
 async function cargarVehiculos() {
@@ -98,11 +144,12 @@ async function cargarVehiculos() {
 }
 
 // Función para guardar vehículo
+// Relacionado con: src/routes/vehiculos.js POST /api/vehiculos y PUT /api/vehiculos/:id
 async function guardarVehiculo() {
     const vehiculoId = document.getElementById('vehiculoId').value;
     const vehiculo = {
         placa: document.getElementById('placa').value,
-        tipo: document.getElementById('tipo').value,
+        id_tipo: document.getElementById('tipo').value,
         color: document.getElementById('color').value,
         modelo: document.getElementById('modelo').value
     };
@@ -154,7 +201,7 @@ async function editarVehiculo(id) {
         // Llenar el formulario
         document.getElementById('vehiculoId').value = vehiculo.id_vehiculo;
         document.getElementById('placa').value = vehiculo.placa;
-        document.getElementById('tipo').value = vehiculo.tipo;
+        document.getElementById('tipo').value = vehiculo.id_tipo;
         document.getElementById('color').value = vehiculo.color;
         document.getElementById('modelo').value = vehiculo.modelo || '';
 
@@ -199,11 +246,15 @@ async function eliminarVehiculo(id) {
 
 // Función para aplicar filtros
 function aplicarFiltros() {
-    const tipo = document.getElementById('filtroTipo').value;
+    const tipoId = document.getElementById('filtroTipo').value;
     const placa = document.getElementById('filtroPlaca').value.toLowerCase();
 
     $.fn.dataTable.ext.search.push(function(settings, data) {
-        const cumpleTipo = !tipo || data[1] === tipo;
+        // data[1] es el tipo (nombre), pero necesitamos comparar por id_tipo
+        // Como la tabla muestra el nombre, necesitamos obtener el id del select
+        const tipoSelect = document.getElementById('filtroTipo');
+        const tipoSeleccionado = tipoSelect ? tipoSelect.value : '';
+        const cumpleTipo = !tipoSeleccionado || data[1] === tipoSeleccionado || tipoSelect.options[tipoSelect.selectedIndex]?.textContent === data[1];
         const cumplePlaca = !placa || data[0].toLowerCase().includes(placa);
         return cumpleTipo && cumplePlaca;
     });

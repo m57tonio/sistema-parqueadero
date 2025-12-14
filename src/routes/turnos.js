@@ -35,19 +35,27 @@ async function getTotalesSistema(id_empresa, fecha_desde, fecha_hasta){
     };
 }
 
+// Función para obtener conteo de tickets por tipo de vehículo
+// Relacionado con: src/routes/turnos.js para reportes de turnos
 async function getConteoTickets(id_empresa, fecha_desde, fecha_hasta){
     const [rows] = await pool.query(
-        `SELECT v.tipo, COUNT(*) as cnt
+        `SELECT tv.codigo as tipo, COUNT(*) as cnt
          FROM movimientos m
          JOIN vehiculos v ON v.id_vehiculo = m.id_vehiculo
+         JOIN tipos_vehiculos tv ON v.id_tipo = tv.id_tipo
          WHERE m.id_empresa=? AND m.estado='finalizado'
            AND m.fecha_salida BETWEEN ? AND COALESCE(?, NOW())
-         GROUP BY v.tipo`,
+         GROUP BY tv.codigo`,
         [id_empresa, fecha_desde, fecha_hasta || null]
     );
-    const map = { carro:0, moto:0, bici:0 };
-    rows.forEach(r=>{ if (map[r.tipo]!=null) map[r.tipo] = Number(r.cnt||0); });
-    return { total: map.carro + map.moto + map.bici, porTipo: map };
+    // Crear mapa dinámico basado en los tipos encontrados
+    const map = {};
+    let total = 0;
+    rows.forEach(r=>{ 
+        map[r.tipo] = Number(r.cnt||0);
+        total += Number(r.cnt||0);
+    });
+    return { total, porTipo: map };
 }
 
 // Obtener turno activo de la empresa
