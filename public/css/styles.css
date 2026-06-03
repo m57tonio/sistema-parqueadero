@@ -120,6 +120,14 @@ body {
     transform: translateY(-3px);
 }
 
+.social-link-whatsapp {
+    color: #25D366 !important;
+}
+
+.social-link-whatsapp:hover {
+    color: #1da851 !important;
+}
+
 /* Animaciones */
 @keyframes fadeIn {
     from {

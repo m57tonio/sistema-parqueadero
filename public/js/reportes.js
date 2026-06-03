@@ -331,6 +331,10 @@ async function cargarKPIs(){
         if(!res.ok) throw new Error(j.message||'Error KPIs');
         const d = j.data || {};
         document.getElementById('kpiIngresos').textContent = formatCurrency(d.ingresos||0);
+        const elMov = document.getElementById('kpiIngresosMov');
+        const elMens = document.getElementById('kpiIngresosMens');
+        if (elMov) elMov.textContent = formatCurrency(d.ingresosMov||0);
+        if (elMens) elMens.textContent = formatCurrency(d.ingresosMens||0);
         document.getElementById('kpiTickets').textContent = String(d.tickets||0);
         document.getElementById('kpiPromedio').textContent = formatCurrency(d.promedioTicket||0);
         document.getElementById('kpiOcupacion').textContent = (d.ocupacion!=null? d.ocupacion:0) + '%';

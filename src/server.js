@@ -29,6 +29,7 @@ app.use('/api/pagos', require('./routes/pagos'));
 app.use('/api/usuarios', require('./routes/usuarios'));
 app.use('/api/reportes', require('./routes/reportes'));
 app.use('/api/turnos', require('./routes/turnos'));
+app.use('/api/mensualidades', require('./routes/mensualidades'));
 
 // Rutas de vistas
 app.get('/', (req, res) => {
@@ -45,6 +46,13 @@ app.get('/admin/vehiculos', (req, res) => {
 
 app.get('/admin/usuarios', (req, res) => {
     res.sendFile(path.join(publicDir, 'admin/usuarios.html'));
+});
+
+app.get('/admin/mensualidades', (req, res) => {
+    res.sendFile(path.join(publicDir, 'admin/mensualidades.html'));
+});
+app.get('/admin/mensualidades.html', (req, res) => {
+    res.sendFile(path.join(publicDir, 'admin/mensualidades.html'));
 });
 
 app.get('/operador/dashboard', (req, res) => {

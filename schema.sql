@@ -276,6 +276,46 @@ CREATE TABLE turnos (
 ) ENGINE=InnoDB;
 
 
+-- Tabla de Mensualidades (suscripciones por vehículo)
+CREATE TABLE mensualidades (
+    id_mensualidad INT AUTO_INCREMENT PRIMARY KEY,
+    id_empresa INT NOT NULL,
+    id_vehiculo INT NOT NULL,
+    titular_nombre VARCHAR(120) NOT NULL,
+    titular_documento VARCHAR(40),
+    titular_telefono VARCHAR(30),
+    titular_email VARCHAR(120),
+    valor_mensual DECIMAL(12,2) NOT NULL,
+    fecha_inicio DATE NOT NULL,
+    fecha_fin DATE,
+    auto_renovar BOOLEAN DEFAULT TRUE,
+    estado ENUM('activa','vencida','cancelada') NOT NULL DEFAULT 'activa',
+    observaciones VARCHAR(255),
+    fecha_creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (id_empresa) REFERENCES empresas(id_empresa),
+    FOREIGN KEY (id_vehiculo) REFERENCES vehiculos(id_vehiculo),
+    INDEX idx_mens_emp_veh (id_empresa, id_vehiculo),
+    INDEX idx_mens_estado (id_empresa, estado)
+) ENGINE=InnoDB;
+
+-- Tabla de Pagos de Mensualidades
+CREATE TABLE mensualidades_pagos (
+    id_pago_mensualidad INT AUTO_INCREMENT PRIMARY KEY,
+    id_empresa INT NOT NULL,
+    id_mensualidad INT NOT NULL,
+    fecha_pago DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    periodo_desde DATE NOT NULL,
+    periodo_hasta DATE NOT NULL,
+    metodo_pago ENUM('efectivo','tarjeta','QR','transferencia') NOT NULL DEFAULT 'efectivo',
+    monto DECIMAL(12,2) NOT NULL,
+    referencia_pago VARCHAR(100),
+    id_usuario INT NOT NULL,
+    FOREIGN KEY (id_empresa) REFERENCES empresas(id_empresa),
+    FOREIGN KEY (id_mensualidad) REFERENCES mensualidades(id_mensualidad),
+    FOREIGN KEY (id_usuario) REFERENCES usuarios(id_usuario),
+    INDEX idx_mp_emp_fecha (id_empresa, fecha_pago)
+) ENGINE=InnoDB;
+
 -- Insertar empresa de ejemplo
 INSERT INTO empresas (nombre, nit, direccion, telefono, email, plan)
 VALUES ('Parqueadero Central', '900123456-7', 'Calle Principal #123', '3001234567', 'info@parqueaderocentral.com', 'premium');

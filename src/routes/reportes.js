@@ -17,15 +17,22 @@ router.get('/kpis', async (req, res) => {
     const dDesde = (desde || new Date().toISOString().slice(0,10));
     const dHasta = (hasta || new Date().toISOString().slice(0,10));
 
-    // KPIs por fecha de salida y solo movimientos finalizados (coherente con Excel / reportes)
     const [kpiRows] = await pool.query(
       `SELECT COALESCE(SUM(total_a_pagar),0) as ingresos, COUNT(*) as tickets
        FROM movimientos
        WHERE id_empresa = ? AND estado = 'finalizado' AND DATE(fecha_salida) BETWEEN ? AND ?`,
       [idEmpresa, dDesde, dHasta]
     );
-    const ingresos = Number(kpiRows[0]?.ingresos || 0);
+    const ingresosMov = Number(kpiRows[0]?.ingresos || 0);
     const tickets = Number(kpiRows[0]?.tickets || 0);
+
+    // Ingresos por pagos de mensualidades en el mismo período
+    const [mensRows] = await pool.query(
+      `SELECT COALESCE(SUM(monto),0) AS total FROM mensualidades_pagos WHERE id_empresa = ? AND DATE(fecha_pago) BETWEEN ? AND ?`,
+      [idEmpresa, dDesde, dHasta]
+    );
+    const ingresosMens = Number(mensRows[0]?.total || 0);
+    const ingresos = ingresosMov + ingresosMens;
     const promedioTicket = tickets > 0 ? ingresos / tickets : 0;
 
     // Activos actuales
@@ -49,7 +56,7 @@ router.get('/kpis', async (req, res) => {
     const capacidad = Number(capRows[0]?.capacidad || 0);
     const ocupacion = capacidad > 0 ? Math.min(100, Math.round((activos / capacidad) * 100)) : null;
 
-    res.json({ success: true, data: { ingresos, tickets, promedioTicket, activos, ocupacion } });
+    res.json({ success: true, data: { ingresos, ingresosMov, ingresosMens, tickets, promedioTicket, activos, ocupacion } });
   } catch (e) {
     console.error('reportes/kpis', e);
     res.status(500).json({ success: false, message: 'Error obteniendo KPIs' });
@@ -65,42 +72,57 @@ router.get('/ingresos-por-dia', sanitizeReportFilters, async (req, res) => {
     const metodo = (req.query && typeof req.query.metodo === 'string') ? req.query.metodo : null;
 
     let rows;
-    if (metodo && ['efectivo','tarjeta','QR'].includes(metodo)) {
-      // Serie por método, ajustada para no sobrepasar el total del movimiento (evita doble conteo de pagos)
+    if (metodo && ['efectivo','tarjeta','QR','transferencia'].includes(metodo)) {
+      // Serie por método: movimientos ajustados UNION mensualidades_pagos por método
       const [r] = await pool.query(
-        `SELECT DATE(m.fecha_salida) as fecha,
-                COALESCE(SUM(pm.monto * LEAST(1, m.total_a_pagar / NULLIF(sp.sum_monto,0))),0) as total
+        `SELECT fecha, SUM(total) AS total
          FROM (
-              SELECT p.id_movimiento, p.metodo_pago, SUM(p.monto) AS monto
-              FROM pagos p
-              WHERE p.id_empresa = ?
-              GROUP BY p.id_movimiento, p.metodo_pago
-         ) pm
-         JOIN (
-              SELECT p.id_movimiento, SUM(p.monto) AS sum_monto
-              FROM pagos p
-              WHERE p.id_empresa = ?
-              GROUP BY p.id_movimiento
-         ) sp ON sp.id_movimiento = pm.id_movimiento
-         JOIN movimientos m ON m.id_movimiento = pm.id_movimiento
-         WHERE m.id_empresa = ?
-           AND m.estado='finalizado'
-           AND pm.metodo_pago = ?
-           AND DATE(m.fecha_salida) BETWEEN ? AND ?
-         GROUP BY DATE(m.fecha_salida)
+           SELECT DATE(m.fecha_salida) as fecha,
+                  COALESCE(SUM(pm.monto * LEAST(1, m.total_a_pagar / NULLIF(sp.sum_monto,0))),0) as total
+           FROM (
+                SELECT p.id_movimiento, p.metodo_pago, SUM(p.monto) AS monto
+                FROM pagos p
+                WHERE p.id_empresa = ?
+                GROUP BY p.id_movimiento, p.metodo_pago
+           ) pm
+           JOIN (
+                SELECT p.id_movimiento, SUM(p.monto) AS sum_monto
+                FROM pagos p
+                WHERE p.id_empresa = ?
+                GROUP BY p.id_movimiento
+           ) sp ON sp.id_movimiento = pm.id_movimiento
+           JOIN movimientos m ON m.id_movimiento = pm.id_movimiento
+           WHERE m.id_empresa = ?
+             AND m.estado='finalizado'
+             AND pm.metodo_pago = ?
+             AND DATE(m.fecha_salida) BETWEEN ? AND ?
+           GROUP BY DATE(m.fecha_salida)
+           UNION ALL
+           SELECT DATE(mp.fecha_pago) as fecha, SUM(mp.monto) as total
+           FROM mensualidades_pagos mp
+           WHERE mp.id_empresa = ? AND mp.metodo_pago = ? AND DATE(mp.fecha_pago) BETWEEN ? AND ?
+           GROUP BY DATE(mp.fecha_pago)
+         ) x
+         GROUP BY fecha
          ORDER BY fecha ASC`,
-        [idEmpresa, idEmpresa, idEmpresa, metodo, dDesde, dHasta]
+        [idEmpresa, idEmpresa, idEmpresa, metodo, dDesde, dHasta, idEmpresa, metodo, dDesde, dHasta]
       );
       rows = r;
     } else {
-      // Serie total: suma de total_a_pagar por fecha de salida
+      // Serie total: movimientos (total_a_pagar) UNION mensualidades_pagos
       const [r] = await pool.query(
-        `SELECT DATE(fecha_salida) as fecha, COALESCE(SUM(total_a_pagar),0) as total
-         FROM movimientos
-         WHERE id_empresa = ? AND estado = 'finalizado' AND DATE(fecha_salida) BETWEEN ? AND ?
-         GROUP BY DATE(fecha_salida)
-         ORDER BY fecha ASC`,
-        [idEmpresa, dDesde, dHasta]
+        `SELECT fecha, SUM(total) as total FROM (
+           SELECT DATE(m.fecha_salida) as fecha, COALESCE(SUM(m.total_a_pagar),0) as total
+           FROM movimientos m
+           WHERE m.id_empresa = ? AND m.estado='finalizado' AND DATE(m.fecha_salida) BETWEEN ? AND ?
+           GROUP BY DATE(m.fecha_salida)
+           UNION ALL
+           SELECT DATE(mp.fecha_pago) as fecha, COALESCE(SUM(mp.monto),0) as total
+           FROM mensualidades_pagos mp
+           WHERE mp.id_empresa = ? AND DATE(mp.fecha_pago) BETWEEN ? AND ?
+           GROUP BY DATE(mp.fecha_pago)
+        ) t GROUP BY fecha ORDER BY fecha ASC`,
+        [idEmpresa, dDesde, dHasta, idEmpresa, dDesde, dHasta]
       );
       rows = r;
     }
@@ -119,34 +141,89 @@ router.get('/ingresos-por-metodo', async (req, res) => {
     const dDesde = (desde || new Date().toISOString().slice(0,10));
     const dHasta = (hasta || new Date().toISOString().slice(0,10));
 
-    // Distribución de ingresos por método ajustada al total del movimiento (evita sobreconteo si hay pagos duplicados)
+    // Distribución por método: movimientos ajustados UNION mensualidades_pagos
     const [rows] = await pool.query(
-      `SELECT pm.metodo_pago,
-              COALESCE(SUM(pm.monto * LEAST(1, m.total_a_pagar / NULLIF(sp.sum_monto,0))),0) as total,
-              COUNT(DISTINCT pm.id_movimiento) as cantidad
+      `SELECT metodo_pago, SUM(total) AS total
        FROM (
-            SELECT p.id_movimiento, p.metodo_pago, SUM(p.monto) AS monto
-            FROM pagos p
-            WHERE p.id_empresa = ?
-            GROUP BY p.id_movimiento, p.metodo_pago
-       ) pm
-       JOIN (
-            SELECT p.id_movimiento, SUM(p.monto) AS sum_monto
-            FROM pagos p
-            WHERE p.id_empresa = ?
-            GROUP BY p.id_movimiento
-       ) sp ON sp.id_movimiento = pm.id_movimiento
-       JOIN movimientos m ON m.id_movimiento = pm.id_movimiento
-       WHERE m.id_empresa = ?
-         AND m.estado='finalizado'
-         AND DATE(m.fecha_salida) BETWEEN ? AND ?
-       GROUP BY pm.metodo_pago`,
-      [idEmpresa, idEmpresa, idEmpresa, dDesde, dHasta]
+         SELECT pm.metodo_pago,
+                COALESCE(SUM(pm.monto * LEAST(1, m.total_a_pagar / NULLIF(sp.sum_monto,0))),0) as total
+         FROM (
+              SELECT p.id_movimiento, p.metodo_pago, SUM(p.monto) AS monto
+              FROM pagos p
+              WHERE p.id_empresa = ?
+              GROUP BY p.id_movimiento, p.metodo_pago
+         ) pm
+         JOIN (
+              SELECT p.id_movimiento, SUM(p.monto) AS sum_monto
+              FROM pagos p
+              WHERE p.id_empresa = ?
+              GROUP BY p.id_movimiento
+         ) sp ON sp.id_movimiento = pm.id_movimiento
+         JOIN movimientos m ON m.id_movimiento = pm.id_movimiento
+         WHERE m.id_empresa = ?
+           AND m.estado='finalizado'
+           AND DATE(m.fecha_salida) BETWEEN ? AND ?
+         GROUP BY pm.metodo_pago
+         UNION ALL
+         SELECT mp.metodo_pago, SUM(mp.monto) as total
+         FROM mensualidades_pagos mp
+         WHERE mp.id_empresa = ? AND DATE(mp.fecha_pago) BETWEEN ? AND ?
+         GROUP BY mp.metodo_pago
+       ) z
+       GROUP BY metodo_pago`,
+      [idEmpresa, idEmpresa, idEmpresa, dDesde, dHasta, idEmpresa, dDesde, dHasta]
     );
     res.json({ success: true, data: rows });
   } catch (e) {
     console.error('reportes/ingresos-por-metodo', e);
     res.status(500).json({ success: false, message: 'Error obteniendo ingresos por método' });
+  }
+});
+
+// GET /api/reportes/ingresos-diarios-detalle
+// Detalle de pagos del período (operaciones + mensualidades) etiquetados por tipo
+router.get('/ingresos-diarios-detalle', sanitizeReportFilters, async (req, res) => {
+  try {
+    const idEmpresa = req.user.id_empresa;
+    const { desde: dDesde, hasta: dHasta } = req.sanitized;
+    const [rows] = await pool.query(
+      `SELECT * FROM (
+         SELECT DATE(m.fecha_salida) as fecha,
+                p.metodo_pago,
+                (p.monto * LEAST(1, m.total_a_pagar / NULLIF(sp.sum_monto,0))) as monto,
+                'operacion' as tipo,
+                v.placa as ref1,
+                m.id_movimiento as ref2
+         FROM pagos p
+         JOIN (
+              SELECT id_movimiento, SUM(monto) as sum_monto
+              FROM pagos
+              WHERE id_empresa = ?
+              GROUP BY id_movimiento
+         ) sp ON sp.id_movimiento = p.id_movimiento
+         JOIN movimientos m ON m.id_movimiento = p.id_movimiento
+         JOIN vehiculos v ON v.id_vehiculo = m.id_vehiculo
+         WHERE p.id_empresa = ? AND m.id_empresa = ? AND m.estado='finalizado'
+           AND DATE(m.fecha_salida) BETWEEN ? AND ?
+         UNION ALL
+         SELECT DATE(mp.fecha_pago) as fecha,
+                mp.metodo_pago,
+                mp.monto,
+                'mensualidad' as tipo,
+                v.placa as ref1,
+                mp.id_mensualidad as ref2
+         FROM mensualidades_pagos mp
+         JOIN mensualidades mm ON mm.id_mensualidad = mp.id_mensualidad AND mm.id_empresa = mp.id_empresa
+         JOIN vehiculos v ON v.id_vehiculo = mm.id_vehiculo
+         WHERE mp.id_empresa = ? AND DATE(mp.fecha_pago) BETWEEN ? AND ?
+       ) t
+       ORDER BY fecha ASC`,
+      [idEmpresa, idEmpresa, idEmpresa, dDesde, dHasta, idEmpresa, dDesde, dHasta]
+    );
+    res.json({ success: true, data: rows });
+  } catch (e) {
+    console.error('reportes/ingresos-diarios-detalle', e);
+    res.status(500).json({ success: false, message: 'Error obteniendo detalle de ingresos' });
   }
 });
 
@@ -488,19 +565,32 @@ router.get('/export/xlsx', async (req, res) => {
     wb.creator = 'ParkSystem';
     wb.created = new Date();
 
+    // Calcular ingresos de mensualidades para el rango
+    const [[mensSumRow]] = await pool.query(
+      `SELECT COALESCE(SUM(monto),0) AS total FROM mensualidades_pagos WHERE id_empresa = ? AND DATE(fecha_pago) BETWEEN ? AND ?`,
+      [idEmpresa, dDesde, dHasta]
+    );
+    const ingresosMens = Number(mensSumRow?.total || 0);
+    const ingresosMov = ingresos;
+    const ingresosTotal = ingresosMov + ingresosMens;
+
     // Hoja Resumen
     const wsResumen = wb.addWorksheet('Resumen');
     wsResumen.columns = [{ width: 28 }, { width: 28 }];
     wsResumen.addRow(['Reporte de Movimientos - ParkSystem', '']);
     wsResumen.addRow(['Rango', `${dDesde} a ${dHasta}`]);
-    wsResumen.addRow(['Ingresos', ingresos]);
+    wsResumen.addRow(['Ingresos (Total)', ingresosTotal]);
+    wsResumen.addRow(['Ingresos Movimientos', ingresosMov]);
+    wsResumen.addRow(['Ingresos Mensualidades', ingresosMens]);
     wsResumen.addRow(['Tickets', tickets]);
     wsResumen.addRow(['Promedio Ticket', promedio]);
     wsResumen.addRow(['Activos', activos]);
     wsResumen.getRow(1).font = { bold: true, size: 14 };
     wsResumen.getColumn(2).numFmt = '[$$-es-CO] #,##0';
     wsResumen.getCell('B3').numFmt = '[$$-es-CO] #,##0';
+    wsResumen.getCell('B4').numFmt = '[$$-es-CO] #,##0';
     wsResumen.getCell('B5').numFmt = '[$$-es-CO] #,##0';
+    wsResumen.getCell('B7').numFmt = '[$$-es-CO] #,##0';
 
     // Estilos corporativos en encabezado
     wsResumen.getRow(1).eachCell(c => {
@@ -597,6 +687,41 @@ router.get('/export/xlsx', async (req, res) => {
     ws.getCell(`F${lastDataRow}`).value = 'Total real';
     ws.getCell(`G${lastDataRow}`).value = { formula: `SUM(G2:G${ws.rowCount})` };
     ws.getCell(`G${lastDataRow}`).numFmt = '[$$-es-CO] #,##0';
+
+    // Hoja Mensualidades (pagos del período)
+    const [mensRows] = await pool.query(
+      `SELECT DATE(mp.fecha_pago) as fecha, mp.metodo_pago, mp.monto, v.placa, mp.id_mensualidad,
+              mm.titular_nombre, mp.periodo_desde, mp.periodo_hasta
+       FROM mensualidades_pagos mp
+       JOIN mensualidades mm ON mm.id_mensualidad = mp.id_mensualidad AND mm.id_empresa = mp.id_empresa
+       JOIN vehiculos v ON v.id_vehiculo = mm.id_vehiculo
+       WHERE mp.id_empresa = ? AND DATE(mp.fecha_pago) BETWEEN ? AND ?
+       ORDER BY mp.fecha_pago ASC`,
+      [idEmpresa, dDesde, dHasta]
+    );
+    const wsMens = wb.addWorksheet('Mensualidades', { views: [{ state: 'frozen', ySplit: 1 }] });
+    wsMens.columns = [
+      { header: 'Fecha', key: 'fecha', width: 18 },
+      { header: 'Método', key: 'metodo', width: 14 },
+      { header: 'Monto', key: 'monto', width: 16 },
+      { header: 'Placa', key: 'placa', width: 12 },
+      { header: '#Mensualidad', key: 'id', width: 14 },
+      { header: 'Titular', key: 'titular', width: 24 },
+      { header: 'Periodo desde', key: 'desde', width: 16 },
+      { header: 'Periodo hasta', key: 'hasta', width: 16 }
+    ];
+    mensRows.forEach(r => wsMens.addRow({
+      fecha: r.fecha, metodo: r.metodo_pago, monto: r.monto, placa: r.placa,
+      id: r.id_mensualidad, titular: r.titular_nombre, desde: r.periodo_desde, hasta: r.periodo_hasta
+    }));
+    wsMens.getColumn('fecha').numFmt = 'dd/mm/yyyy';
+    wsMens.getColumn('monto').numFmt = '[$$-es-CO] #,##0';
+    wsMens.getRow(1).font = { bold: true };
+    wsMens.getRow(1).eachCell(c => {
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0D6EFD' } };
+      c.font = { color: { argb: 'FFFFFFFF' }, bold: true };
+    });
+    wsMens.autoFilter = { from: 'A1', to: 'H1' };
 
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="reporte_movimientos_${Date.now()}.xlsx"`);
