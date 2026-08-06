@@ -143,12 +143,17 @@ router.post('/ingreso', verifyToken, async (req, res) => {
             [idEmpresa, idVehiculo, tarifa.id_tarifa, req.user.id]
         );
 
+        const [fechaRows] = await pool.query(
+            'SELECT fecha_entrada FROM movimientos WHERE id_movimiento = ?',
+            [mov.insertId]
+        );
+
         const comprobante = {
             movimientoId: mov.insertId,
             placa: placa.toUpperCase(),
             tipo: tipo[0].nombre,
             tipo_codigo: tipo[0].codigo,
-            fechaEntrada: new Date().toISOString(),
+            fechaEntrada: fechaRows[0].fecha_entrada,
             tarifa: {
                 valor_minuto: tarifa.valor_minuto,
                 valor_hora: tarifa.valor_hora,
@@ -200,7 +205,7 @@ router.post('/calcular-salida', verifyToken, async (req, res) => {
         }
 
         const [tiempo] = await pool.query(
-            'SELECT TIMESTAMPDIFF(MINUTE, ?, CURRENT_TIMESTAMP) as minutos',
+            'SELECT TIMESTAMPDIFF(MINUTE, ?, CURRENT_TIMESTAMP) as minutos, CURRENT_TIMESTAMP as ahora',
             [mov.fecha_entrada]
         );
         const minutos = tiempo[0].minutos;
@@ -213,7 +218,7 @@ router.post('/calcular-salida', verifyToken, async (req, res) => {
             tipo: vehiculo.tipo,
             tipo_codigo: vehiculo.tipo_codigo,
             fechaEntrada: mov.fecha_entrada,
-            fechaSalida: new Date().toISOString(), // Fecha estimada para mostrar
+            fechaSalida: tiempo[0].ahora,
             detalleTiempo: { dias, horas, minutos: mins },
             tarifa: {
                 valor_minuto: tarifa.valor_minuto,
@@ -316,13 +321,18 @@ router.post('/confirmar-salida', verifyToken, async (req, res) => {
 
             await conn.commit();
 
+            const [fechaSalidaRows] = await conn.query(
+                'SELECT fecha_salida FROM movimientos WHERE id_movimiento = ?',
+                [id_movimiento]
+            );
+
             const factura = {
                 movimientoId: mov.id_movimiento,
                 placa: mov.placa.toUpperCase(),
                 tipo: mov.tipo,
                 tipo_codigo: mov.tipo_codigo,
                 fechaEntrada: mov.fecha_entrada,
-                fechaSalida: new Date().toISOString(),
+                fechaSalida: fechaSalidaRows[0].fecha_salida,
                 detalleTiempo: { dias, horas, minutos: mins },
                 tarifa: {
                     valor_minuto: tarifa.valor_minuto,
@@ -403,13 +413,18 @@ router.post('/salida', verifyToken, async (req, res) => {
             );
         }
 
+        const [fechaSalidaRows] = await pool.query(
+            'SELECT fecha_salida FROM movimientos WHERE id_movimiento = ?',
+            [mov.id_movimiento]
+        );
+
         const factura = {
             movimientoId: mov.id_movimiento,
             placa: placa.toUpperCase(),
             tipo: vehiculo.tipo,
             tipo_codigo: vehiculo.tipo_codigo,
             fechaEntrada: mov.fecha_entrada,
-            fechaSalida: new Date().toISOString(),
+            fechaSalida: fechaSalidaRows[0].fecha_salida,
             detalleTiempo: { dias, horas, minutos: mins },
             tarifa: {
                 valor_minuto: tarifa.valor_minuto,
@@ -557,10 +572,12 @@ router.get('/factura/:id', verifyToken, sanitizeIdParam('id'), async (req, res) 
         if (rows.length === 0) return res.status(404).json({ success:false, message:'Movimiento no encontrado' });
         const m = rows[0];
         if (!m.fecha_salida) return res.status(400).json({ success:false, message:'Movimiento no finalizado' });
-        // Calcular tiempos
-        const fechaEntrada = new Date(m.fecha_entrada);
-        const fechaSalida = new Date(m.fecha_salida);
-        const diffMin = Math.max(0, Math.round((fechaSalida - fechaEntrada) / 60000));
+        // Calcular tiempos en SQL (DATETIME naive, sin desfase por TZ de Node)
+        const [diffRows] = await pool.query(
+            'SELECT TIMESTAMPDIFF(MINUTE, ?, ?) as minutos',
+            [m.fecha_entrada, m.fecha_salida]
+        );
+        const diffMin = Math.max(0, Number(diffRows[0].minutos) || 0);
         const dias = Math.floor(diffMin / (24*60));
         const remMin1 = diffMin % (24*60);
         const horas = Math.floor(remMin1 / 60);

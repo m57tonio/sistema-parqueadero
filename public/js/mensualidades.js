@@ -112,8 +112,8 @@
                     <div class="small text-muted">${m.titular_documento || ''} ${m.titular_telefono ? ' • ' + m.titular_telefono : ''}</div>
                 </td>
                 <td>$${new Intl.NumberFormat('es-CO').format(m.valor_mensual || 0)}</td>
-                <td>${m.fecha_inicio ? new Date(m.fecha_inicio).toLocaleDateString('es-CO') : ''}</td>
-                <td>${m.fecha_fin ? new Date(m.fecha_fin).toLocaleDateString('es-CO') : ''}</td>
+                <td>${m.fecha_inicio ? formatEmpresaDate(m.fecha_inicio) : ''}</td>
+                <td>${m.fecha_fin ? formatEmpresaDate(m.fecha_fin) : ''}</td>
                 <td>${renderEstado(m.estado)}</td>
                 <td class="text-nowrap">
                     <button class="btn btn-sm btn-outline-primary me-1" data-action="edit" data-id="${m.id_mensualidad}" title="Editar"><i class="fas fa-pen"></i></button>
@@ -152,7 +152,7 @@
     function renderNextInfo(m) {
         if (m.due_status === 'inactivo') return 'Sin próximos pagos';
         if (m.due_status === 'vencido') return `Tiene ${m.overdue_payments || 1} pago(s) vencido(s)`;
-        if (m.next_payment_date) return `Próximo pago: ${new Date(m.next_payment_date).toLocaleDateString('es-CO')}`;
+        if (m.next_payment_date) return `Próximo pago: ${formatEmpresaDate(m.next_payment_date)}`;
         return '';
     }
 
@@ -247,7 +247,7 @@
                 const html = list.length ? list.map(p =>
                     `<div class="d-flex justify-content-between align-items-center border-bottom py-2">
                         <div>
-                            ${new Date(p.fecha_pago).toLocaleString('es-CO')}
+                            ${formatEmpresaDateTime(p.fecha_pago)}
                             <div class="small text-muted">${p.periodo_desde} a ${p.periodo_hasta}</div>
                         </div>
                         <div class="text-end">
@@ -437,7 +437,7 @@
 function renderReciboMensualidad(mens, pago, empresa) {
     const e = empresa || {};
     const fmtCOP = n => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(Number(n || 0));
-    const fechaMostrar = (pago && pago.fecha_pago) ? new Date(pago.fecha_pago).toLocaleString('es-CO') : new Date().toLocaleString('es-CO');
+    const fechaMostrar = (pago && pago.fecha_pago) ? formatEmpresaDateTime(pago.fecha_pago) : formatEmpresaDateTime('now');
     const header = `
         <div style="text-align:center">
             ${e.logo_url ? `<img src="${e.logo_url}" alt="logo" style="max-height:60px">` : ''}

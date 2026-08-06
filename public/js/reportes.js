@@ -217,7 +217,7 @@ function initTurnosView(){
     }
 
     function fmt(n){ return new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:0}).format(Number(n||0)); }
-    function fmtDate(d){ return d ? new Date(d).toLocaleString('es-CO') : ''; }
+    function fmtDate(d){ return d ? formatEmpresaDateTime(d) : ''; }
     function escHtml(s){ return String(s||'').replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[m])); }
 
     // Exportación a Excel
@@ -246,7 +246,7 @@ function initTurnosView(){
         const html = `
           <div style="font-family:Arial,sans-serif;font-size:12px">
             <h3 style="margin:0 0 8px">Cierre de Turno</h3>
-            <div>Fecha: ${new Date().toLocaleString('es-CO')}</div>
+            <div>Fecha: ${formatEmpresaDateTime('now')}</div>
             <div>Turno #${res.turno.id_turno} | Usuario: ${escHtml(res.turno.usuario)}</div>
             <div>Base inicial: <strong>${fmt(res.base_inicial)}</strong></div>
             <div>Tickets: <strong>${res.stats.total}</strong> (Carros: ${res.stats.porTipo.carro} | Motos: ${res.stats.porTipo.moto} | Bicis: ${res.stats.porTipo.bici})</div>
@@ -452,8 +452,8 @@ window.reimprimirSalida = async function(idMovimiento){
             <div>Movimiento: <strong>#${f.movimientoId}</strong></div>
             <div>Placa: <strong>${f.placa}</strong></div>
             <div>Tipo: <strong>${f.tipo}</strong></div>
-            <div>Entrada: <strong>${new Date(f.fechaEntrada).toLocaleString('es-CO')}</strong></div>
-            <div>Salida: <strong>${new Date(f.fechaSalida).toLocaleString('es-CO')}</strong></div>
+            <div>Entrada: <strong>${formatEmpresaDateTime(f.fechaEntrada)}</strong></div>
+            <div>Salida: <strong>${formatEmpresaDateTime(f.fechaSalida)}</strong></div>
             <hr/>
             <div>Tarifas</div>
             <div>Minuto: <strong>${f.tarifa.valor_minuto}</strong></div>
@@ -463,7 +463,7 @@ window.reimprimirSalida = async function(idMovimiento){
             <div>Total a pagar: <strong>${formatCurrency(f.total)}</strong></div>
             ${pagosHtml}
             <div>Atendido por: ${localStorage.getItem('userName')||''}</div>
-            <div>Fecha reimpresión: ${new Date().toLocaleString('es-CO')}</div>`;
+            <div>Fecha reimpresión: ${formatEmpresaDateTime('now')}</div>`;
         const printWin = window.open('','_blank','width=420,height=700');
         const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Reimpresión</title>
             <style>@page{ size:80mm auto; margin: 3mm } body{ width:80mm; font-family: Arial, sans-serif; font-size:11px; margin:0 } .wrap{ padding:4mm } hr{ border:none; border-top:1px dashed #999; margin:6px 0 } img{ display:block; margin:0 auto 6px; max-width:100% } .qr{ display:flex; justify-content:center; margin-top:6px }</style>
@@ -554,7 +554,7 @@ async function exportarPDF(){
         doc.text('Reporte de Movimientos - ParkSystem', 24, 38);
         doc.setFontSize(10);
         doc.text(`Empresa: ${empresa}`, doc.internal.pageSize.getWidth()-200, 24);
-        doc.text(`Generado: ${new Date().toLocaleString('es-CO')}`, doc.internal.pageSize.getWidth()-200, 40);
+        doc.text(`Generado: ${formatEmpresaDateTime('now')}`, doc.internal.pageSize.getWidth()-200, 40);
 
         // Subtítulo filtros
         doc.setTextColor(0,0,0);
@@ -646,7 +646,7 @@ function formatCurrency(amount) {
     return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(Number(amount||0));
 }
 function formatDateTime(date) {
-    return new Date(date).toLocaleString('es-CO', { hour: '2-digit', minute: '2-digit' });
+    return formatEmpresaTime(date);
 }
 function toast(title, message, type) {
     const container = document.getElementById('toastContainer');
@@ -699,7 +699,7 @@ function escapeCsv(v){
     return s;
 }
 function safeIso(d){ try{ return new Date(d).toISOString(); }catch(_){ return ''; } }
-function formatPdfDate(d){ try{ return new Date(d).toLocaleString('es-CO'); }catch(_){ return ''; } }
+function formatPdfDate(d){ try{ return formatEmpresaDateTime(d); }catch(_){ return ''; } }
 
 // Exportación Excel vía backend (sin Internet ni dependencias en el navegador)
 async function exportarExcelBackend(){
@@ -748,6 +748,6 @@ async function buildKpiSheetData(){
     ];
 }
 
-function formatExcelDate(d){ try{ return new Date(d).toLocaleString('es-CO'); }catch(_){ return ''; } }
+function formatExcelDate(d){ try{ return formatEmpresaDateTime(d); }catch(_){ return ''; } }
 
 

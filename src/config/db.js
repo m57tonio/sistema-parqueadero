@@ -11,7 +11,9 @@ const pool = mysql.createPool({
     multipleStatements: false,
     waitForConnections: true,
     connectionLimit: 10,
-    queueLimit: 0
+    queueLimit: 0,
+    // DATETIME naive como string "YYYY-MM-DD HH:mm:ss" (sin reinterpretar por TZ de Node)
+    dateStrings: true
 });
 
 module.exports = pool;

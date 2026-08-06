@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', function() {
             { 
                 data: 'fecha_registro',
                 render: function(data) {
-                    return new Date(data).toLocaleString('es-CO');
+                    return formatEmpresaDateTime(data);
                 }
             },
             { 
@@ -289,8 +289,8 @@ async function verHistorial(idVehiculo, placa){
                 return `
                 <tr>
                     <td>${r.id_movimiento}</td>
-                    <td>${new Date(r.fecha_entrada).toLocaleString('es-CO')}</td>
-                    <td>${r.fecha_salida ? new Date(r.fecha_salida).toLocaleString('es-CO') : '-'}</td>
+                    <td>${formatEmpresaDateTime(r.fecha_entrada)}</td>
+                    <td>${r.fecha_salida ? formatEmpresaDateTime(r.fecha_salida) : '-'}</td>
                     <td><span class="badge bg-${badgeEstado}">${r.estado}</span></td>
                     <td>${total ? fmt(total) : '-'}</td>
                     <td>${pagosResumen}</td>

@@ -19,6 +19,11 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btnSaveEmpresa').addEventListener('click', guardarEmpresa);
     document.getElementById('btnSaveConfig').addEventListener('click', guardarConfig);
 
+    const btnDetectTz = document.getElementById('btnDetectTz');
+    if (btnDetectTz) {
+        btnDetectTz.addEventListener('click', detectarZonaHoraria);
+    }
+
     // Logo: vista previa y subida
     const fileInput = document.getElementById('e_logo_file');
     const preview = document.getElementById('e_logo_preview');
@@ -78,7 +83,10 @@ async function cargarConfig(){
         document.getElementById('c_cierre').value = (c.horario_cierre||'').toString().substring(0,5);
         document.getElementById('c_iva').value = c.iva_porcentaje ?? 0;
         document.getElementById('c_moneda').value = c.moneda || 'COP';
-        document.getElementById('c_tz').value = c.zona_horaria || 'America/Bogota';
+        setSelectZona(c.zona_horaria || 'America/Bogota');
+        if (window.EmpresaDateTime) {
+            window.EmpresaDateTime.setEmpresaTimezone(c.zona_horaria, c.moneda);
+        }
         const chk = document.getElementById('c_24h');
         if (chk) {
             chk.checked = !!c.operacion_24h;
@@ -130,9 +138,40 @@ async function guardarConfig(){
         });
         const j = await r.json();
         if(!r.ok) throw new Error(j.message||'Error al guardar');
+        if (window.EmpresaDateTime) {
+            window.EmpresaDateTime.setEmpresaTimezone(payload.zona_horaria, payload.moneda);
+        }
         setAlert('alertConfig', 'success', 'Configuración actualizada.');
     }catch(err){ setAlert('alertConfig','danger', err.message); }
     finally{ btn.disabled=false; btn.innerHTML = prev; }
+}
+
+function setSelectZona(zona){
+    const sel = document.getElementById('c_tz');
+    if (!sel) return;
+    const value = (zona || 'America/Bogota').trim();
+    let found = false;
+    for (const opt of sel.options) {
+        if (opt.value === value) { found = true; break; }
+    }
+    if (!found) {
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = value + ' (personalizada)';
+        sel.appendChild(opt);
+    }
+    sel.value = value;
+}
+
+function detectarZonaHoraria(){
+    try {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (!tz) throw new Error('No se pudo detectar la zona del equipo');
+        setSelectZona(tz);
+        setAlert('alertConfig', 'success', 'Zona detectada: ' + tz + '. Guarda para aplicarla.');
+    } catch (err) {
+        setAlert('alertConfig', 'danger', err.message || 'No se pudo detectar la zona horaria');
+    }
 }
 
 function toggleHorasPor24h(){

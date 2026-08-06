@@ -147,6 +147,15 @@ schema.sql             # Esquema, vistas, procedimiento y datos seed
 - `public/uploads/` (si existía en versiones previas) está ignorado; actualmente el logo se almacena como BLOB.
 - Asegúrese de configurar `JWT_SECRET` en producción.
 
+### Zona horaria (cualquier país)
+Las fechas de ingreso/salida se guardan como hora local del servidor MySQL y se muestran según la **zona horaria de la empresa** (`Configuración → Zona horaria`).
+
+1. En el PC del parqueadero, configure Windows (o el SO) en la zona correcta del país.
+2. En el sistema: **Configuración → Zona horaria** (ej. `America/Mexico_City`, `America/Bogota`, etc.) o use el botón de detectar zona del equipo.
+3. Guarde la configuración e inicie sesión de nuevo si hace falta.
+
+Así el comprobante, la actividad reciente y los reportes muestran la misma hora, sin desfase entre países.
+
 ### Endurecimiento contra SQLi y cambios recientes
 - Se añadió utilitario `src/utils/sanitize.js` con:
   - `toSafeInt`, `toSafeLike` (usa `ESCAPE '\\'`), `toSafeTipoVehiculo`

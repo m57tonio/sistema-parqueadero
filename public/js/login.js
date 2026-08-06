@@ -66,6 +66,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 localStorage.setItem('empresaId', data.data.id_empresa);
                 localStorage.setItem('empresaNit', empresa);
 
+                // Zona horaria de la empresa (cualquier país)
+                try {
+                    var cfg = data.data.config || {};
+                    if (window.EmpresaDateTime) {
+                        window.EmpresaDateTime.setEmpresaTimezone(cfg.zona_horaria, cfg.moneda);
+                    } else {
+                        localStorage.setItem('empresaZonaHoraria', cfg.zona_horaria || 'America/Bogota');
+                        if (cfg.moneda) localStorage.setItem('empresaMoneda', cfg.moneda);
+                    }
+                } catch (_tz) {}
+
                 // Marcar el día de login (YYYY-MM-DD) para mostrar el banner diario una vez
                 try {
                     var today = new Date();

@@ -261,7 +261,7 @@
 				('<div><strong>'+esc(localStorage.getItem('empresaNombre')||'')+'</strong>'+(localStorage.getItem('empresaNit')? ' - NIT: '+esc(localStorage.getItem('empresaNit')):'')+'</div>'),
 				(res.turno?('<div>Turno #'+(res.turno.id_turno||'')+' | Usuario: '+esc(res.turno.usuario||localStorage.getItem('userName')||'')+'</div>'):''),
 				(res.base_inicial!=null?('<div>Base inicial: <strong>'+fmt(res.base_inicial)+'</strong></div>'):''),
-				'<div>Fecha: '+new Date().toLocaleString('es-CO')+'</div>',
+				'<div>Fecha: '+formatEmpresaDateTime('now')+'</div>',
 				(res.stats?('<div>Tickets total: <strong>'+Number(res.stats.total||0)+'</strong></div>'):''),
 				(res.stats?('<div>Carros: '+(res.stats.porTipo&&res.stats.porTipo.carro||0)+' | Motos: '+(res.stats.porTipo&&res.stats.porTipo.moto||0)+' | Bicis: '+(res.stats.porTipo&&res.stats.porTipo.bici||0)+'</div>'):''),
 				'<hr/>',

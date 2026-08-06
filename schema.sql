@@ -76,7 +76,7 @@ CREATE TABLE configuracion_empresa (
     horario_cierre TIME DEFAULT '22:00:00',
     iva_porcentaje DECIMAL(5,2) DEFAULT 19.00,
     moneda VARCHAR(10) DEFAULT 'COP',
-    zona_horaria VARCHAR(50) DEFAULT 'America/Bogota',
+    zona_horaria VARCHAR(50) DEFAULT 'America/Bogota', -- IANA TZ del país (ej. America/Mexico_City)
     operacion_24h BOOLEAN DEFAULT FALSE,
     FOREIGN KEY (id_empresa) REFERENCES empresas(id_empresa)
 ) ENGINE=InnoDB;

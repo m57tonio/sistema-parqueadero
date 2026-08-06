@@ -43,6 +43,9 @@ document.addEventListener('DOMContentLoaded', function() {
         localStorage.removeItem('userRole');
         localStorage.removeItem('empresaId');
         localStorage.removeItem('empresaNit');
+        localStorage.removeItem('empresaZonaHoraria');
+        localStorage.removeItem('empresaLocale');
+        localStorage.removeItem('empresaMoneda');
         window.location.href = '/';
     };
 
@@ -51,8 +54,12 @@ document.addEventListener('DOMContentLoaded', function() {
     const logoutDropdown = document.getElementById('logoutDropdown');
     if (logoutDropdown) logoutDropdown.addEventListener('click', handleLogout);
 
-    // Cargar datos del dashboard
-    loadDashboardData();
+    // Cargar zona horaria de la empresa y luego los datos del dashboard
+    Promise.resolve(
+        window.EmpresaDateTime && window.EmpresaDateTime.ensureEmpresaTimezone
+            ? window.EmpresaDateTime.ensureEmpresaTimezone()
+            : null
+    ).finally(function () { loadDashboardData(); });
 });
 
 let __page = 0;
@@ -188,8 +195,8 @@ window.viewDetails = async function(idMovimiento) {
                   <div class="modal-body">
                     <div><strong>Placa:</strong> ${m.placa}</div>
                     <div><strong>Tipo:</strong> ${m.tipo}</div>
-                    <div><strong>Entrada:</strong> ${new Date(m.fecha_entrada).toLocaleString('es-CO')}</div>
-                    ${m.fecha_salida ? `<div><strong>Salida:</strong> ${new Date(m.fecha_salida).toLocaleString('es-CO')}</div>` : ''}
+                    <div><strong>Entrada:</strong> ${formatEmpresaDateTime(m.fecha_entrada)}</div>
+                    ${m.fecha_salida ? `<div><strong>Salida:</strong> ${formatEmpresaDateTime(m.fecha_salida)}</div>` : ''}
                     ${m.total_a_pagar ? `<div><strong>Total:</strong> ${formatCurrency(m.total_a_pagar)}</div>` : ''}
                   </div>
                   <div class="modal-footer">
@@ -239,7 +246,7 @@ window.checkoutVehicle = async function(idMovimiento) {
                   <div class="modal-body">
                     <div class="mb-2"><strong>Placa:</strong> ${m.placa}</div>
                     <div class="mb-2"><strong>Tipo:</strong> ${m.tipo}</div>
-                    <div class="mb-2"><strong>Entrada:</strong> ${new Date(m.fecha_entrada).toLocaleString('es-CO')}</div>
+                    <div class="mb-2"><strong>Entrada:</strong> ${formatEmpresaDateTime(m.fecha_entrada)}</div>
                     <div class="mt-3">
                       <label class="form-label">Método de pago</label>
                       <select class="form-select" id="checkoutMetodo">
@@ -354,8 +361,8 @@ function renderTicketSalida(salida, empresa){
         <div>Movimiento: <strong>#${salida.movimientoId}</strong></div>
         <div>Placa: <strong>${salida.placa}</strong></div>
         <div>Tipo: <strong>${salida.tipo}</strong></div>
-        <div>Entrada: <strong>${new Date(salida.fechaEntrada).toLocaleString('es-CO')}</strong></div>
-        <div>Salida: <strong>${new Date(salida.fechaSalida).toLocaleString('es-CO')}</strong></div>
+        <div>Entrada: <strong>${formatEmpresaDateTime(salida.fechaEntrada)}</strong></div>
+        <div>Salida: <strong>${formatEmpresaDateTime(salida.fechaSalida)}</strong></div>
         <div>Tiempo: <strong>${salida.detalleTiempo.dias}d ${salida.detalleTiempo.horas}h ${salida.detalleTiempo.minutos}m</strong></div>
         <hr/>
         <div>Tarifas</div>
@@ -365,7 +372,7 @@ function renderTicketSalida(salida, empresa){
         <hr/>
         <div>Total a pagar: <strong>${formatCurrency(salida.total)}</strong></div>
         <div>Atendido por: ${localStorage.getItem('userName')||''}</div>
-        <div>Fecha impresión: ${new Date().toLocaleString('es-CO')}</div>
+        <div>Fecha impresión: ${formatEmpresaDateTime('now')}</div>
         ${ciscodeFooter}`;
 }
 
@@ -428,10 +435,7 @@ function formatTime(minutes) {
 }
 
 function formatDateTime(date) {
-    return new Date(date).toLocaleString('es-CO', {
-        hour: '2-digit',
-        minute: '2-digit'
-    });
+    return formatEmpresaTime(date);
 }
 
 // Función para mostrar errores

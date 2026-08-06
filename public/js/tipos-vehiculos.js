@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', function() {
             { 
                 data: 'fecha_creacion',
                 render: function(data) {
-                    return new Date(data).toLocaleString('es-CO');
+                    return formatEmpresaDateTime(data);
                 }
             },
             {

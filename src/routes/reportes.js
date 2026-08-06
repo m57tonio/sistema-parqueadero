@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
 const verifyToken = require('../middleware/auth');
+const { mysqlDateTimeToLocalDate } = require('../utils/datetime');
 const { sanitizeReportFilters } = require('../utils/sanitize');
 const ExcelJS = require('exceljs');
 
@@ -650,8 +651,8 @@ router.get('/export/xlsx', async (req, res) => {
         id_movimiento: r.id_movimiento,
         placa: r.placa,
         tipo: r.tipo,
-        fecha_entrada: r.fecha_entrada ? new Date(r.fecha_entrada) : null,
-        fecha_salida: r.fecha_salida ? new Date(r.fecha_salida) : null,
+        fecha_entrada: mysqlDateTimeToLocalDate(r.fecha_entrada),
+        fecha_salida: mysqlDateTimeToLocalDate(r.fecha_salida),
         estado: String(r.estado||'').toUpperCase(),
         total_a_pagar: cap || null,
         efectivo: ef,
