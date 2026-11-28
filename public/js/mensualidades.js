@@ -174,7 +174,10 @@
     // Guardar (crear/editar)
     document.getElementById('btnGuardar').addEventListener('click', async () => {
         try {
+            const prep = validarPlacaInput(document.getElementById('placa').value);
+            if (!prep.ok) { alert(prep.message); return; }
             const payload = collectMensForm();
+            payload.placa = prep.placa;
             const id = document.getElementById('id_mensualidad').value;
             const url = id ? `/api/mensualidades/${id}` : '/api/mensualidades';
             const method = id ? 'PUT' : 'POST';

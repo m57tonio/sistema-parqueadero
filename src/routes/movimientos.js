@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
 const verifyToken = require('../middleware/auth');
+const { prepararPlaca, sqlClavePlaca } = require('../utils/placa');
 
 // Obtener tarifa activa por tipo de vehículo para la empresa
 // Relacionado con: src/routes/tarifas.js para estructura de tarifas
@@ -97,6 +98,11 @@ router.post('/ingreso', verifyToken, async (req, res) => {
             return res.status(400).json({ success: false, message: 'Placa y tipo son obligatorios' });
         }
 
+        const prep = prepararPlaca(placa);
+        if (!prep.ok) {
+            return res.status(400).json({ success: false, message: prep.message });
+        }
+
         // Verificar que el tipo existe y está activo
         const [tipo] = await pool.query(
             'SELECT id_tipo, nombre, codigo FROM tipos_vehiculos WHERE id_tipo = ? AND id_empresa = ? AND activo = TRUE',
@@ -112,20 +118,25 @@ router.post('/ingreso', verifyToken, async (req, res) => {
             return res.status(400).json({ success: false, message: 'No hay tarifa activa para este tipo' });
         }
 
-        // Crear vehículo si no existe
+        // Crear vehículo si no existe. La búsqueda ignora espacios y guiones.
         const [vehiculos] = await pool.query(
-            'SELECT id_vehiculo FROM vehiculos WHERE placa = ? AND id_empresa = ?',
-            [placa, idEmpresa]
+            `SELECT id_vehiculo, placa FROM vehiculos
+             WHERE id_empresa = ? AND ${sqlClavePlaca('placa')} = ?
+             ORDER BY (UPPER(placa) = ?) DESC, id_vehiculo DESC
+             LIMIT 1`,
+            [idEmpresa, prep.clave, prep.placa]
         );
         let idVehiculo;
+        let placaGuardada = prep.placa;
         if (vehiculos.length === 0) {
             const [ins] = await pool.query(
                 'INSERT INTO vehiculos (id_empresa, placa, id_tipo, color) VALUES (?, ?, ?, ?)',
-                [idEmpresa, placa.toUpperCase(), id_tipo, 'N/A']
+                [idEmpresa, prep.placa, id_tipo, 'N/A']
             );
             idVehiculo = ins.insertId;
         } else {
             idVehiculo = vehiculos[0].id_vehiculo;
+            placaGuardada = vehiculos[0].placa;
         }
 
         // Verificar si ya está activo
@@ -150,7 +161,7 @@ router.post('/ingreso', verifyToken, async (req, res) => {
 
         const comprobante = {
             movimientoId: mov.insertId,
-            placa: placa.toUpperCase(),
+            placa: placaGuardada,
             tipo: tipo[0].nombre,
             tipo_codigo: tipo[0].codigo,
             fechaEntrada: fechaRows[0].fecha_entrada,
@@ -174,16 +185,19 @@ router.post('/calcular-salida', verifyToken, async (req, res) => {
     try {
         const { placa } = req.body;
         const idEmpresa = req.user.id_empresa;
-        if (!placa) {
-            return res.status(400).json({ success: false, message: 'Placa es obligatoria' });
+        const prep = prepararPlaca(placa);
+        if (!prep.ok) {
+            return res.status(400).json({ success: false, message: prep.message });
         }
 
         const [vehiculos] = await pool.query(
-            `SELECT v.id_vehiculo, v.id_tipo, tv.nombre as tipo, tv.codigo as tipo_codigo 
+            `SELECT v.id_vehiculo, v.placa, v.id_tipo, tv.nombre as tipo, tv.codigo as tipo_codigo 
              FROM vehiculos v
              JOIN tipos_vehiculos tv ON v.id_tipo = tv.id_tipo
-             WHERE v.placa = ? AND v.id_empresa = ?`,
-            [placa, idEmpresa]
+             WHERE v.id_empresa = ? AND ${sqlClavePlaca('v.placa')} = ?
+             ORDER BY (UPPER(v.placa) = ?) DESC, v.id_vehiculo DESC
+             LIMIT 1`,
+            [idEmpresa, prep.clave, prep.placa]
         );
         if (vehiculos.length === 0) {
             return res.status(404).json({ success: false, message: 'Vehículo no encontrado' });
@@ -214,7 +228,7 @@ router.post('/calcular-salida', verifyToken, async (req, res) => {
         // NO finalizar el movimiento, solo calcular y devolver
         const factura = {
             movimientoId: mov.id_movimiento,
-            placa: placa.toUpperCase(),
+            placa: vehiculo.placa,
             tipo: vehiculo.tipo,
             tipo_codigo: vehiculo.tipo_codigo,
             fechaEntrada: mov.fecha_entrada,
@@ -362,16 +376,19 @@ router.post('/salida', verifyToken, async (req, res) => {
     try {
         const { placa, metodoPago } = req.body;
         const idEmpresa = req.user.id_empresa;
-        if (!placa) {
-            return res.status(400).json({ success: false, message: 'Placa es obligatoria' });
+        const prep = prepararPlaca(placa);
+        if (!prep.ok) {
+            return res.status(400).json({ success: false, message: prep.message });
         }
 
         const [vehiculos] = await pool.query(
-            `SELECT v.id_vehiculo, v.id_tipo, tv.nombre as tipo, tv.codigo as tipo_codigo 
+            `SELECT v.id_vehiculo, v.placa, v.id_tipo, tv.nombre as tipo, tv.codigo as tipo_codigo 
              FROM vehiculos v
              JOIN tipos_vehiculos tv ON v.id_tipo = tv.id_tipo
-             WHERE v.placa = ? AND v.id_empresa = ?`,
-            [placa, idEmpresa]
+             WHERE v.id_empresa = ? AND ${sqlClavePlaca('v.placa')} = ?
+             ORDER BY (UPPER(v.placa) = ?) DESC, v.id_vehiculo DESC
+             LIMIT 1`,
+            [idEmpresa, prep.clave, prep.placa]
         );
         if (vehiculos.length === 0) {
             return res.status(404).json({ success: false, message: 'Vehículo no encontrado' });
@@ -420,7 +437,7 @@ router.post('/salida', verifyToken, async (req, res) => {
 
         const factura = {
             movimientoId: mov.id_movimiento,
-            placa: placa.toUpperCase(),
+            placa: vehiculo.placa,
             tipo: vehiculo.tipo,
             tipo_codigo: vehiculo.tipo_codigo,
             fechaEntrada: mov.fecha_entrada,
